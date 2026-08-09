@@ -46,7 +46,7 @@ def run(args):
 
         for arm in ARMS:
             img = f"{art_dir}/{m['artifacts'][arm]}"
-            prompt = build_prompt(arm, disease, fdi, chunks, mask_id)
+            prompt = build_prompt(arm, disease, fdi, chunks, mask_id, render=args.render)
             try:
                 parsed, raw = explain(client, prompt, img, model=args.model)
             except Exception as e:
@@ -57,7 +57,8 @@ def run(args):
 
             findings = (parsed or {}).get("findings", [])
             met = explanation_metrics(findings, kb, mask_id, target_fdi=fdi,
-                                      hr_thr=args.hr_thr, disease=disease)
+                                      hr_thr=args.hr_thr, disease=disease,
+                                      version=args.metrics_version)
             fout.write(json.dumps({
                 "det_id": m["det_id"],
                 "arm": arm,
@@ -87,4 +88,9 @@ if __name__ == "__main__":
     ap.add_argument("--k", type=int, default=4)            # top-k RAG chunks
     ap.add_argument("--hr_thr", type=float, default=0.35)  # lexical support threshold
     ap.add_argument("--limit", type=int, default=0)        # 0 = all
+    ap.add_argument("--render", choices=["crop", "overlay"], default="crop",
+                    help="must match how make_artifacts.py rendered the artifacts, "
+                         "otherwise the prompt describes the wrong referent")
+    ap.add_argument("--metrics_version", type=int, default=2,
+                    help="2 = redesigned GS + class-aware CTC; 1 = June-pilot definitions")
     run(ap.parse_args())

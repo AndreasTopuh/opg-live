@@ -1,43 +1,82 @@
 """
 Build the 3-arm prompt + L-F-V (Location-Field-Value) schema for GPT-4o.
 
-The 3 arms differ ONLY in the spatial-referent description (single variable, §4.3):
-  bbox   : green box
-  mask   : red mask overlay
+The 3 arms differ ONLY in the spatial-referent sentence (single variable, §4.3):
+  bbox   : coarse rectangular referent
+  mask   : pixel-precise referent
   hybrid : both
-The diagnosis (class), FDI, and RAG chunks are IDENTICAL across arms (held constant).
+The proposed diagnosis, FDI and RAG chunks are IDENTICAL across arms.
 
-GPT-4o output is forced to L-F-V JSON with mask_id + citations (for GS/HR metrics).
+WHY v2 (rewritten 9 Aug 2026 after measuring the June pilot):
+  * The 3 arms produced near-identical text -- cross-arm similarity 0.87, and
+    13-20 of 95 detections byte-identical. The v1 prompt asserted the diagnosis
+    and handed over 4 class-matched KB chunks, so the model could answer without
+    reading the image at all, and the referent became decoration.
+  * v1 hardcoded "mask_id": "<id>" in the schema and ordered "every finding MUST
+    set mask_id AND include at least one citation from [list]". Both grounding
+    conditions were therefore satisfied before the model reasoned -> GS came out
+    as exactly 1.0000 on all 286 rows.
+  * v1's schema example showed exactly two items, so every response had exactly
+    2 findings and HR could only take the values 0, 0.5, 1.
+
+v2 fixes: observation before conclusion, a diagnosis the model may reject,
+variable findings, citations only where they genuinely support a claim, and
+mask_id attributed rather than dictated.
 """
 
-ARM_DESC = {
-    "bbox": "The lesion is indicated ONLY by the GREEN BOUNDING BOX drawn on the radiograph. Treat the box as the spatial referent.",
-    "mask": "The lesion is indicated ONLY by the RED SEGMENTATION MASK overlay on the radiograph. Treat the masked region as the spatial referent.",
-    "hybrid": "The lesion is indicated by BOTH the GREEN BOUNDING BOX and the RED SEGMENTATION MASK overlay. Use both as the spatial referent.",
+# Referent wording depends on how the artifact was rendered by make_artifacts.py.
+# overlay = annotation drawn on the full OPG (June pilot).
+# crop    = the image IS the region (Figure 1's "Arm A: BBOX CROP").
+ARM_DESC_OVERLAY = {
+    "bbox": "The region under assessment is marked by the GREEN BOUNDING BOX on the radiograph. "
+            "Treat the area inside that box as the referent; it localises the region only "
+            "approximately and does not delineate the lesion outline.",
+    "mask": "The region under assessment is marked by the RED SEGMENTATION MASK on the radiograph. "
+            "Treat the masked pixels as the referent; the overlay follows the lesion outline itself.",
+    "hybrid": "The region under assessment is marked by BOTH the GREEN BOUNDING BOX (approximate "
+              "extent) and the RED SEGMENTATION MASK (lesion outline). Treat both as the referent.",
+}
+
+ARM_DESC_CROP = {
+    "bbox": "This image is a crop of a panoramic radiograph, cropped to the region under assessment. "
+            "The referent is the whole crop; nothing indicates which pixels within it are abnormal.",
+    "mask": "This image is a crop of a panoramic radiograph in which everything outside the "
+            "segmented lesion has been darkened. The referent is the bright, non-darkened pixels, "
+            "which follow the lesion outline itself.",
+    "hybrid": "This image is a crop of a panoramic radiograph with the segmented lesion overlaid in "
+              "RED. The referent is both the crop (approximate extent) and the red overlay "
+              "(lesion outline).",
 }
 
 
-def build_prompt(arm, disease, fdi, chunks, mask_id):
+def build_prompt(arm, disease, fdi, chunks, mask_id, render="crop"):
     kb = "\n".join(f"[{c['id']}] {c['text']} (Source: {c['source']})" for c in chunks)
     fdi_txt = f"tooth FDI {fdi}" if fdi else "the indicated tooth"
     cite_ids = ", ".join(c["id"] for c in chunks)
-    return f"""You are a dental radiology decision-support assistant explaining a finding on a panoramic radiograph (OPG). Base your explanation on what the indicated region shows and on what the knowledge base supports.
+    arm_desc = (ARM_DESC_CROP if render == "crop" else ARM_DESC_OVERLAY)[arm]
 
-NOTE ON NUMBERING: any two-digit tooth identifier (e.g. 11, 36, 46) is FDI World Dental Federation notation (quadrant + tooth position), NOT a statistic or measurement.
+    return f"""You are a dental radiology decision-support assistant. You are shown one region of a panoramic radiograph (OPG) and must report what that region actually shows.
 
-SPATIAL GROUNDING: {ARM_DESC[arm]}
-DETECTOR OUTPUT (Stage 1): condition = "{disease}" on {fdi_txt}.
+SPATIAL REFERENT: {arm_desc}
 
-KNOWLEDGE BASE (cite findings by these ids only):
+NOTE ON NUMBERING: any two-digit tooth identifier (e.g. 11, 36, 46) is FDI World Dental Federation notation (quadrant + tooth position), NOT a measurement.
+
+STAGE-1 PROPOSAL (an automated detector, which can be wrong): condition = "{disease}" on {fdi_txt}.
+Treat this as a hypothesis to be checked against the image, not as an established fact.
+
+KNOWLEDGE BASE (cite by these ids only):
 {kb}
 
-GUIDELINES:
-1. Explain the finding indicated by the spatial referent, grounded in the visible region and the knowledge base.
-2. Every finding MUST set "mask_id" to "{mask_id}" and include at least one "citations" id from: {cite_ids}.
-3. Be concise and clinically accurate; lower the confidence if uncertain.
+HOW TO ANSWER:
+1. Report only radiographic features you can actually see within the referent. Do not infer features that are outside it or that the image resolution does not show.
+2. Write one finding per distinct observation. Use as many as the image warrants, from 1 to 5 -- do not pad the list.
+3. "evidence" must name the specific radiographic feature you observed (e.g. "triangular radiolucency below the contact point", "loss of apical lamina dura"). Leave it empty only for a management recommendation.
+4. Cite a knowledge-base id only where that chunk genuinely supports the specific claim you are making. Do not cite to satisfy the format. Available ids: {cite_ids}.
+5. Set "mask_id" to "{mask_id}" for a finding that describes the referent region. Use null for a finding that does not (for example a general recommendation).
+6. If the referent does not show features sufficient to support the Stage-1 proposal, say so: emit a single finding with "field": "insufficient_evidence" explaining what is missing. Reporting insufficient evidence is a correct answer, not a failure.
+7. Use "confidence" honestly: lower it when the feature is faint, partially obscured, or ambiguous.
 
-Return ONLY valid JSON (no prose) in this schema:
+Return ONLY valid JSON (no prose):
 {{"findings": [
-  {{"location": "{fdi or 'indicated tooth'}", "field": "finding", "value": "<one concise clinical sentence>", "confidence": 0.0, "mask_id": "{mask_id}", "evidence": ["<visible radiographic feature>"], "citations": ["<chunk_id>"]}},
-  {{"location": "{fdi or 'indicated tooth'}", "field": "recommendation", "value": "<one concise management sentence>", "confidence": 0.0, "mask_id": "{mask_id}", "evidence": [], "citations": ["<chunk_id>"]}}
+  {{"location": "<FDI or 'indicated region'>", "field": "finding|recommendation|insufficient_evidence", "value": "<one concise clinical sentence>", "confidence": 0.0, "mask_id": "<id or null>", "evidence": ["<observed radiographic feature>"], "citations": ["<chunk_id>"]}}
 ]}}"""
