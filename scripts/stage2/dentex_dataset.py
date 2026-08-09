@@ -11,8 +11,9 @@ DENTEX disease schema (HIERARCHICAL):
   annotations[i] = {image_id, bbox[x,y,w,h], segmentation[poly], category_id_3, ...}
   categories_3   = {0:Impacted, 1:Caries, 2:Periapical Lesion, 3:Deep Caries}
 
-1 sample = 1 lesion (not 1 image). Stratified per-class split so that
-Periapical (n=158) stays represented in both train and val.
+1 sample = 1 lesion (not 1 image), but the train/val split is made per IMAGE —
+all lesions of one radiograph stay on the same side — with the image's rarest
+class as the stratification key so Periapical (n=158) stays represented in both.
 """
 import json
 import os
@@ -40,18 +41,71 @@ def poly_to_mask(segmentation, h, w):
     return mask_utils.decode(rle).astype(np.uint8)
 
 
-def stratified_split(records, val_frac=0.15, seed=42):
-    """Split records by class so each class is proportionally represented."""
-    by_cls = defaultdict(list)
-    for r in records:
-        by_cls[r["cls"]].append(r)
+def stratified_split(records, val_frac=0.15, seed=42, group_by_image=True, val_images=None):
+    """Split lesion records into train/val.
+
+    group_by_image=True (default) splits per IMAGE, so every lesion of one
+    radiograph lands on the same side. This matters: DENTEX averages 5.2 lesions
+    per image, so a naive per-lesion split puts ~96% of val images in train as
+    well, and the image encoder then sees the same radiograph on both sides.
+    Stage 1 splits per image for the same reason.
+
+    Stratification key per image = its RAREST class (same heuristic as
+    dentex_to_yolo.py), which keeps Periapical (n=158) represented on both sides.
+
+    val_images: optional iterable of img_file names. When given, that set defines
+    val exactly and val_frac/seed are ignored -- use it to reuse the Stage-1
+    image split so the whole pipeline shares one held-out definition.
+
+    group_by_image=False reproduces the original per-lesion split (kept so the
+    earlier Dice 0.9417 run stays reproducible; do not use it for new results).
+    """
     rng = np.random.default_rng(seed)
-    train, val = [], []
-    for cls, items in by_cls.items():
-        idx = rng.permutation(len(items))
-        n_val = max(1, int(len(items) * val_frac))
-        val += [items[i] for i in idx[:n_val]]
-        train += [items[i] for i in idx[n_val:]]
+
+    if val_images is not None:
+        val_set = set(val_images)
+        train = [r for r in records if r["img_file"] not in val_set]
+        val = [r for r in records if r["img_file"] in val_set]
+        rng.shuffle(train)
+        rng.shuffle(val)
+        return train, val
+
+    if not group_by_image:                       # legacy behaviour
+        by_cls = defaultdict(list)
+        for r in records:
+            by_cls[r["cls"]].append(r)
+        train, val = [], []
+        for cls, items in by_cls.items():
+            idx = rng.permutation(len(items))
+            n_val = max(1, int(len(items) * val_frac))
+            val += [items[i] for i in idx[:n_val]]
+            train += [items[i] for i in idx[n_val:]]
+        rng.shuffle(train)
+        rng.shuffle(val)
+        return train, val
+
+    by_img = defaultdict(list)
+    for r in records:
+        by_img[r["image_id"]].append(r)
+
+    cls_freq = defaultdict(int)
+    for r in records:
+        cls_freq[r["cls"]] += 1
+
+    groups = defaultdict(list)                   # rarest class of the image -> image ids
+    for iid, lesions in by_img.items():
+        key = min((l["cls"] for l in lesions), key=lambda c: cls_freq[c])
+        groups[key].append(iid)
+
+    val_ids = set()
+    for key in sorted(groups):                   # sorted -> deterministic across runs
+        ids = groups[key]
+        idx = rng.permutation(len(ids))
+        n_val = max(1, int(round(len(ids) * val_frac)))
+        val_ids.update(ids[i] for i in idx[:n_val])
+
+    train = [r for r in records if r["image_id"] not in val_ids]
+    val = [r for r in records if r["image_id"] in val_ids]
     rng.shuffle(train)
     rng.shuffle(val)
     return train, val

@@ -83,8 +83,22 @@ def train(args):
     js = glob.glob(f"{args.drive}/data/dentex/**/*disease*.json", recursive=True)[0]
     xr = os.path.join(os.path.dirname(js), "xrays")
     recs = load_records(js, xr)
-    tr_rec, va_rec = stratified_split(recs, val_frac=args.val_frac)
+
+    val_images = None
+    if args.val_images:                       # reuse the Stage-1 image split
+        val_images = [f for f in os.listdir(args.val_images)
+                      if f.lower().endswith((".png", ".jpg", ".jpeg"))]
+        print(f"Reusing Stage-1 val images: {len(val_images)} files from {args.val_images}")
+
+    tr_rec, va_rec = stratified_split(recs, val_frac=args.val_frac,
+                                      group_by_image=not args.split_per_lesion,
+                                      val_images=val_images)
+    n_tr_img = len({r["image_id"] for r in tr_rec})
+    n_va_img = len({r["image_id"] for r in va_rec})
+    overlap = len({r["image_id"] for r in tr_rec} & {r["image_id"] for r in va_rec})
     print(f"Lesion: {len(recs)} | train {len(tr_rec)} | val {len(va_rec)}")
+    print(f"Images: train {n_tr_img} | val {n_va_img} | OVERLAP {overlap}"
+          + ("  <-- LEAKAGE" if overlap else "  (clean)"))
 
     tr = DataLoader(DentexLesionDataset(tr_rec), batch_size=args.bs, shuffle=True,
                     num_workers=2, collate_fn=lambda b: b)
@@ -164,4 +178,10 @@ if __name__ == "__main__":
     ap.add_argument("--accum", type=int, default=4)  # effective batch 8
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--val_frac", type=float, default=0.15)
+    ap.add_argument("--val_images", default="",
+                    help="dir of Stage-1 val images (e.g. ~/SageMaker/yolo/images/val). "
+                         "Reuses that exact image split so the pipeline has one held-out set.")
+    ap.add_argument("--split_per_lesion", action="store_true",
+                    help="legacy per-lesion split (leaks ~96%% of val images into train). "
+                         "Only for reproducing the old Dice 0.9417 run.")
     train(ap.parse_args())
