@@ -3,7 +3,9 @@ Medical SAM Adapter (Wu et al., 2025, Medical Image Analysis) — lightweight.
 
 Strategy: SAM ViT-H is FROZEN. Small Adapter modules (bottleneck down->act->up)
 are inserted into every image-encoder transformer block. Only the adapters +
-mask decoder are trainable (~2-3% params). No full fine-tune, no SAM 2.
+mask decoder are trainable. Measured on ViT-H with mlp_ratio 0.25: 56.59M of
+694M = 8.16% (adapters 52.53M = 7.57%, mask decoder 4.06M = 0.58%). Call
+trainable_report() to re-measure if mlp_ratio changes. No full fine-tune, no SAM 2.
 
 NOTE: this follows the MSA adapter pattern (two adapters per block: one after
 attention, one parallel to the MLP). Validate Dice on the val set before
