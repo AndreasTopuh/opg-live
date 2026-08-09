@@ -135,6 +135,12 @@ def sample_dets_per_class(dets, n_per_class, seed):
 
 
 # ---------- render ----------
+# Two renderers. `overlay` is what the June pilot used: a thin annotation on the
+# full OPG. Measured on that run, the three arms produced near-identical text
+# (cross-arm similarity 0.87; 13-20 of 95 byte-identical) because the whole
+# radiograph stays visible in every arm and only the annotation changes.
+# `crop` is what Figure 1 of the proposal actually specifies ("Arm A: BBOX CROP")
+# and makes the spatial referent part of the image content, not decoration.
 def draw_bbox(img, box):
     out = img.copy()
     x0, y0, x1, y1 = [int(v) for v in box]
@@ -150,6 +156,54 @@ def draw_mask(img, mask):
 
 def draw_hybrid(img, box, mask):
     return draw_bbox(draw_mask(img, mask), box)
+
+
+def _crop_window(img, box, margin):
+    """Bbox expanded by `margin` (fraction of box size), clamped to the image."""
+    h, w = img.shape[:2]
+    x0, y0, x1, y1 = [float(v) for v in box]
+    mx, my = (x1 - x0) * margin, (y1 - y0) * margin
+    return (max(0, int(x0 - mx)), max(0, int(y0 - my)),
+            min(w, int(x1 + mx)), min(h, int(y1 + my)))
+
+
+def crop_bbox(img, box, margin):
+    """Arm A: the lesion region itself. Context outside the box is removed, so
+    the box IS the spatial referent rather than an annotation over it."""
+    x0, y0, x1, y1 = _crop_window(img, box, margin)
+    return img[y0:y1, x0:x1].copy()
+
+
+def crop_mask(img, box, mask, margin, dim=0.25):
+    """Arm B: same window, but everything outside the lesion mask is dimmed, so
+    the referent is pixel-precise instead of rectangular."""
+    x0, y0, x1, y1 = _crop_window(img, box, margin)
+    sub = img[y0:y1, x0:x1].copy()
+    sub_mask = mask[y0:y1, x0:x1] > 0
+    out = (sub.astype(np.float32) * dim).astype(np.uint8)
+    out[sub_mask] = sub[sub_mask]
+    return out
+
+
+def crop_hybrid(img, box, mask, margin):
+    """Arm C: the Arm-A window with the Arm-B mask drawn over it (both cues)."""
+    x0, y0, x1, y1 = _crop_window(img, box, margin)
+    sub = img[y0:y1, x0:x1].copy()
+    return draw_mask(sub, mask[y0:y1, x0:x1])
+
+
+def render_arms(img, box, mask, render, margin):
+    if render == "crop":
+        return {
+            "bbox": crop_bbox(img, box, margin),
+            "mask": crop_mask(img, box, mask, margin),
+            "hybrid": crop_hybrid(img, box, mask, margin),
+        }
+    return {
+        "bbox": draw_bbox(img, box),
+        "mask": draw_mask(img, mask),
+        "hybrid": draw_hybrid(img, box, mask),
+    }
 
 
 # ---------- main ----------
@@ -191,11 +245,7 @@ def run(args):
                 masks, scores, _ = predictor.predict(box=box, multimask_output=False)
             mask = masks[0].astype(np.uint8)
 
-            arts = {
-                "bbox": draw_bbox(img_bgr, box),
-                "mask": draw_mask(img_bgr, mask),
-                "hybrid": draw_hybrid(img_bgr, box, mask),
-            }
+            arts = render_arms(img_bgr, box, mask, args.render, args.margin)
             for arm, im in arts.items():
                 cv2.imwrite(f"{out_dir}/{arm}/{dct['det_id']}.png", im)
 
@@ -253,6 +303,12 @@ if __name__ == "__main__":
     ap.add_argument("--imgsz", type=int, default=1024)
     ap.add_argument("--sam_ckpt", default="/content/drive/MyDrive/opg-live/checkpoints/sam_vit_h_4b8939.pth")
     ap.add_argument("--adapter", default="/content/drive/MyDrive/opg-live/checkpoints/adapter_best.pth")
+    ap.add_argument("--render", choices=["crop", "overlay"], default="crop",
+                    help="crop = Figure-1 design (Arm A is a real bbox crop); "
+                         "overlay = June-pilot behaviour (annotation on the full OPG)")
+    ap.add_argument("--margin", type=float, default=0.25,
+                    help="context kept around the bbox in crop mode, as a fraction "
+                         "of box size (0 = exact box, no surrounding anatomy)")
     ap.add_argument("--n_per_class", type=int, default=40)
     ap.add_argument("--seed", type=int, default=42)
     run(ap.parse_args())
