@@ -177,11 +177,58 @@ def is_contaminated(findings, target_fdi=None):
     return bool(ADJ_RE.search(text))
 
 
+REFUSAL_FIELDS = {"insufficient_evidence"}
+
+
+def is_refusal(findings):
+    return any(str(f.get("field", "")).lower() in REFUSAL_FIELDS for f in findings)
+
+
+def hallucination_rate_v3(findings, kb, thr=0.35):
+    """HR over CLAIMS only. A refusal ("insufficient_evidence") asserts nothing
+    about the image, so it cannot hallucinate; v2 scored it 1.0 because a
+    refusal usually carries no citation -- in the Nov pilot that turned correct
+    rejections of false detections into 'hallucinations'.
+
+    Returns (hr or None, n_unsupported, n_claims). None = no claim was made
+    (the row is a refusal) -> excluded from HR means, analysed separately as
+    selective prediction.
+    """
+    claims = [f for f in findings if str(f.get("field", "")).lower() not in REFUSAL_FIELDS]
+    if not claims:
+        return None, 0, 0
+    bad = 0
+    for f in claims:
+        cites = [kb[c]["text"] for c in f.get("citations", []) if c in kb]
+        if not cites or _support(finding_text(f), cites) < thr:
+            bad += 1
+    return bad / len(claims), bad, len(claims)
+
+
+def citation_validity(findings, kb):
+    """Share of claims that cite >=1 chunk that exists. Threshold-free
+    companion to HR, which depends on the lexical-support threshold."""
+    claims = [f for f in findings if str(f.get("field", "")).lower() not in REFUSAL_FIELDS]
+    if not claims:
+        return None
+    return sum(1 for f in claims if any(c in kb for c in f.get("citations", []))) / len(claims)
+
+
 def explanation_metrics(findings, kb, mask_id, target_fdi=None, hr_thr=0.35,
-                        disease=None, version=2):
-    """version=2 -> redesigned GS + class-aware CTC (use this).
+                        disease=None, version=3):
+    """version=3 -> v2 + refusal-aware HR, citation validity, refusal flag (use this).
+    version=2 -> redesigned GS + class-aware CTC (HR still counts refusals).
     version=1 -> the original definitions, for reproducing the June pilot."""
     hr, n_unc, n = hallucination_rate(findings, kb, hr_thr)
+    if version == 3:
+        ctc, detail = contamination(findings, target_fdi, disease)
+        hr3, n_bad, n_claims = hallucination_rate_v3(findings, kb, hr_thr)
+        gs = grounding_score(findings, kb, mask_id, disease, hr_thr)
+        refused = is_refusal(findings)
+        return {"HR": hr3, "HR_v2": hr, "GS": (None if refused and n_claims == 0 else gs),
+                "CTC": ctc, "CIT": citation_validity(findings, kb),
+                "refused": refused, "n_findings": n, "n_claims": n_claims,
+                "n_unsupported": n_bad, **detail}
     if version == 1:
         return {"HR": hr, "GS": grounding_score_v1(findings, kb, mask_id, disease),
                 "CTC": int(is_contaminated(findings, target_fdi)),

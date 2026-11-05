@@ -49,7 +49,33 @@ ARM_DESC_CROP = {
 }
 
 
-def build_prompt(arm, disease, fdi, chunks, mask_id, render="crop"):
+def _confidence_line(conf, tau):
+    """Tell the model how much the detector's own proposal is worth.
+
+    Measured on the 10 Aug manifest, detector confidence separates the error
+    types: correct detections average 0.594, wrong-class 0.530, and detections
+    with no ground-truth tooth at all 0.399. So a low score is a genuine signal
+    that the proposal may be spurious, and the model should be told.
+
+    Note the score is an uncalibrated detector output, not P(correct); the
+    wording below says so rather than presenting it as a probability.
+    """
+    if conf is None:
+        return ""
+    flag = conf < tau
+    txt = (f"\nDETECTOR CONFIDENCE: {conf:.2f} on a 0-1 scale. This is a raw detector "
+           f"score, not a calibrated probability of being right.")
+    if flag:
+        txt += (f" It is BELOW the review threshold of {tau:.2f}, so this proposal is "
+                f"flagged for human review. Weigh the image more heavily than the "
+                f"proposal, and report insufficient evidence if the region does not "
+                f"clearly show the stated condition.")
+    else:
+        txt += " Still verify it against the image rather than assuming it is right."
+    return txt
+
+
+def build_prompt(arm, disease, fdi, chunks, mask_id, render="crop", conf=None, tau=0.45):
     kb = "\n".join(f"[{c['id']}] {c['text']} (Source: {c['source']})" for c in chunks)
     fdi_txt = f"tooth FDI {fdi}" if fdi else "the indicated tooth"
     cite_ids = ", ".join(c["id"] for c in chunks)
@@ -62,7 +88,7 @@ SPATIAL REFERENT: {arm_desc}
 NOTE ON NUMBERING: any two-digit tooth identifier (e.g. 11, 36, 46) is FDI World Dental Federation notation (quadrant + tooth position), NOT a measurement.
 
 STAGE-1 PROPOSAL (an automated detector, which can be wrong): condition = "{disease}" on {fdi_txt}.
-Treat this as a hypothesis to be checked against the image, not as an established fact.
+Treat this as a hypothesis to be checked against the image, not as an established fact.{_confidence_line(conf, tau)}
 
 KNOWLEDGE BASE (cite by these ids only):
 {kb}
@@ -74,7 +100,8 @@ HOW TO ANSWER:
 4. Cite a knowledge-base id only where that chunk genuinely supports the specific claim you are making. Do not cite to satisfy the format. Available ids: {cite_ids}.
 5. Set "mask_id" to "{mask_id}" for a finding that describes the referent region. Use null for a finding that does not (for example a general recommendation).
 6. If the referent does not show features sufficient to support the Stage-1 proposal, say so: emit a single finding with "field": "insufficient_evidence" explaining what is missing. Reporting insufficient evidence is a correct answer, not a failure.
-7. Use "confidence" honestly: lower it when the feature is faint, partially obscured, or ambiguous.
+7. Use "confidence" honestly: lower it when the feature is faint, partially obscured, or ambiguous, and lower it further when the detector confidence above is weak.
+8. If the region shows a condition other than the proposed one, describe what you actually see and say that it does not match the proposal. Do not write an explanation for a condition you cannot see.
 
 Return ONLY valid JSON (no prose):
 {{"findings": [

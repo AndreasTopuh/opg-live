@@ -256,6 +256,15 @@ def run(args):
                 if i > gt_iou:
                     gt_iou, gt_cls, gt_fdi = i, gc, gf
             matched = gt_cls if gt_iou >= 0.5 else None
+
+            # A tooth can carry several diseases, and DENTEX gives each of them the
+            # SAME whole-tooth polygon -> their IoUs tie and "best match" picks one
+            # arbitrarily. Scoring against that single pick marks a correct class
+            # wrong. Collect every disease annotated on this tooth instead.
+            gt_diseases = sorted({
+                gc for gb, gc, gf in gt_idx.get(dct["img_file"], [])
+                if iou_xyxy(dct["bbox_xyxy"], gb) >= 0.5
+            })
             target_fdi = gt_fdi if gt_iou >= 0.5 else None   # clean FDI for the experiment prompt
             pred_fdi = EnumFDI.assign(dct["bbox_xyxy"], teeth) if enum else None  # predicted FDI (deployment)
 
@@ -269,11 +278,15 @@ def run(args):
                 "mask_area_px": int(mask.sum()),
                 "sam_score": round(float(scores[0]), 4),
                 "matched_gt_cls": matched,
+                "gt_diseases": [CLASS_NAMES[c] for c in gt_diseases],
                 "target_fdi": target_fdi,
                 "pred_fdi": pred_fdi,
                 "fdi_correct": (pred_fdi == target_fdi) if (pred_fdi and target_fdi) else None,
                 "gt_iou": round(gt_iou, 3),
-                "correct": (matched == dct["pred_cls"]) if matched is not None else False,
+                # correct = the predicted class is among the diseases annotated on the
+                # matched tooth (not merely the arbitrarily-chosen best-IoU annotation)
+                "correct": dct["pred_cls"] in gt_diseases,
+                "correct_single_gt": (matched == dct["pred_cls"]) if matched is not None else False,
                 "artifacts": {arm: f"{arm}/{dct['det_id']}.png" for arm in arts},
             })
 
