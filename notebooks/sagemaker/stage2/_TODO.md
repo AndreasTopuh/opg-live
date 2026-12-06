@@ -1,7 +1,6 @@
-# Stage 2 — SageMaker (belum ada notebook terpisah)
+# Stage 2 on SageMaker
 
-Training SAM adapter Stage 2 untuk SageMaker **sudah ada di `../00_setup_sagemaker.ipynb` Cell 9**
-(`train_adapter.py --drive ~/SageMaker/opg-data --bs 1 --accum 8`).
-
-Kalau mau notebook Stage 2 SageMaker yang berdiri sendiri: port `../../colab/stage2/01_sam_adapter_train.ipynb`
-→ ganti `drive.mount` + `/content/...` jadi path EBS `~/SageMaker/opg-data` (script `train_adapter.py` sendiri tidak berubah, cuma `--drive`).
+No separate notebook. The final adapter was trained from a cell in `../00_setup_sagemaker.ipynb`:
+`train_adapter.py --drive ~/SageMaker/opg-data --val_images ~/SageMaker/yolo/images/val --epochs 8 --bs 1 --accum 8 --lr 1e-4`
+(8 epochs, best epoch 4, Dice 0.9416, ~35 min/epoch on the A10G).
+Evaluation: `scripts/stage2/eval_segmentation.py` and `scripts/thesis/eval_end_to_end.py`.

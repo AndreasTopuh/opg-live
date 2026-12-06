@@ -2,7 +2,8 @@
 OPG-Live MVP — FastAPI backend.
 
 Endpoints:
-  GET  /              -> serves the frontend (frontend/index.html)
+  GET  /              -> main page (static/landing.html)
+  GET  /scan, /detect -> review screen (static/index.html)
   POST /api/analyze   -> upload OPG image -> overview PNG + findings (bbox/FDI/disease)
   POST /api/explain   -> {id, idx, arm} -> GPT-4o L-F-V explanation (click-to-explain)
   GET  /api/health    -> status
@@ -51,15 +52,27 @@ def pipe():
     return _pipe
 
 
+# images used by the landing page (static/assets/)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+# no-store so the browser never serves a stale page after a git pull
+_NO_STORE = {"Cache-Control": "no-store, max-age=0"}
+
+
 @app.get("/")
-def index():
-    # prefer the built Vite SPA; fall back to the vanilla page (no Node needed).
-    # In local dev you usually hit the Vite dev server (:5173) instead, which
-    # proxies /api here — so this route mainly serves prod/Colab.
+def landing():
+    # main page: what the system does, measured results, limits, and the way into the viewer
+    return FileResponse(os.path.join(STATIC, "landing.html"), headers=_NO_STORE)
+
+
+@app.get("/scan")
+@app.get("/detect")
+def scan():
+    # the review screen (upload -> findings -> tooth report). A built Vite SPA is
+    # preferred if one exists; otherwise the vanilla page (no Node needed).
     for p in (os.path.join(DIST, "index.html"), os.path.join(STATIC, "index.html")):
         if os.path.exists(p):
-            # no-store so the browser never serves a stale UI after a git pull
-            return FileResponse(p, headers={"Cache-Control": "no-store, max-age=0"})
+            return FileResponse(p, headers=_NO_STORE)
     return {"msg": "No frontend built. Run `npm run dev` (local) or `npm run build`."}
 
 

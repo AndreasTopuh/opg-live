@@ -5,10 +5,11 @@ segment-anything            # SAM v1 ViT-H (Stage 2)
 # detectron2 — install dari source di Colab (lihat 00_setup.ipynb)
 
 # ===== Stage 3: LLM + RAG =====
-openai>=1.30                # GPT-4o
+anthropic                   # Claude Sonnet 5.5 (Stage 3, direct API)
+openai>=1.30                # OpenRouter client (optional route)
+python-dotenv               # loads OPG-Live/.env
 sentence-transformers       # BGE-M3 embeddings
 numpy                       # cosine similarity KB (no FAISS)
-pdfplumber                  # extract chunks dari PDF guideline
 
 # ===== Data =====
 pycocotools                 # DENTEX COCO annotations

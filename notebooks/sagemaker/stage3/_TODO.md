@@ -1,7 +1,5 @@
-# Stage 3 — SageMaker (belum ada notebook)
+# Stage 3 on SageMaker
 
-Belum ada versi SageMaker untuk Stage 3 (make_artifacts + GPT-4o/RAG).
-
-Untuk sekarang pakai `../../colab/stage3/` (`02_make_artifacts.ipynb`, `04_explain_rag.ipynb`).
-Port nanti: `/content/...` → `~/SageMaker/opg-data`, `drive.mount` → hapus, secret pakai file `~/SageMaker/.orkey`.
-Script `scripts/stage3/*.py` dipakai apa adanya (parameter `--drive`).
+Only the artefact rendering needs a GPU: `scripts/stage3/make_artifacts.py` (YOLO + SAM) was run here.
+The explanation runs (Claude Sonnet 5.5, 405 calls + ablation) ran on a laptop with
+`scripts/stage3/run_stage3.py` — they are API calls and need no GPU.

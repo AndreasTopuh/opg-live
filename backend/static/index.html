@@ -1,400 +1,576 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta http-equiv="Pragma" content="no-cache">
-<title>OPG-Live · MVP</title>
+<title>OPG-Live · Panoramic radiograph review</title>
 <style>
-  :root{--bg:#f4f1ea;--card:#fff;--ink:#1c1a17;--muted:#6b6459;--line:#e7e1d6;--accent:#7c5cff;--accent2:#efeaff;}
-  *{box-sizing:border-box}
-  body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;font-size:14px}
-  button{font:inherit;cursor:pointer}
-  .layout{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
-  .layout.collapsed{grid-template-columns:1fr}
-  .layout.collapsed .sidebar{display:none}
-  .sbtoggle{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 12px;color:var(--accent);font-weight:600;font-size:13px;width:100%}
-  #showSb{display:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px;font-weight:700;color:var(--accent)}
-  .layout.collapsed #showSb{display:inline-flex}
+/* ===== Design tokens ===================================================== */
+:root{
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;
+  --r-sm:6px;--r:8px;--r-lg:10px;--r-pill:999px;
+  --fs-xs:11.5px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:20px;
+  /* neutrals */
+  --bg:#edf0f3;--surface:#ffffff;--surface-2:#f5f7f9;--line:#dde2e7;--line-2:#c5ccd4;
+  --ink:#17212c;--ink-2:#3d4957;--muted:#637080;
+  /* focus only. Selection and primary actions use ink, so nothing in the chrome
+     competes with the four disease colours. */
+  --focus:#3b5bdb;
+  --warn-ink:#8a4b0b;--warn-soft:#fff8e6;--warn-line:#f1d48a;
+  --ok-ink:#17633a;--ok-soft:#edf8f1;--ok-line:#bfe3cd;
+  --err-ink:#a12a22;
+  /* disease classes: fixed order, same values as the backend COLORS */
+  --c-impacted:#2a78d6;--c-caries:#f08c00;--c-periapical:#1baf7a;--c-deep:#c8312b;--c-none:#c9d0d8;
+  --stage:#07090c;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:var(--font);background:var(--bg);color:var(--ink);font-size:var(--fs-md);line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-sm)}
+.sub,.muted{color:var(--muted);font-size:var(--fs-sm)}
+.num{font-variant-numeric:tabular-nums}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 
-  /* ---- sidebar ---- */
-  .sidebar{background:#fff;border-right:1px solid var(--line);padding:20px 16px;display:flex;flex-direction:column;gap:6px}
-  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:18px;padding:6px 8px 18px}
-  .nav{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:var(--muted);font-weight:500}
-  .nav.on{background:var(--accent2);color:var(--accent)}
-  .nav .ic{width:18px;text-align:center}
-  .help{margin-top:auto;background:var(--accent2);border-radius:12px;padding:14px;font-size:12px;color:var(--accent)}
-  .ver{font-size:11px;color:var(--muted);padding:10px 8px 0}
+/* ===== Frame ============================================================= */
+.app{display:flex;flex-direction:column;height:100vh;min-width:0}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);height:52px;padding:0 var(--s4);border-bottom:1px solid var(--line);background:var(--surface);flex:none}
+.brandbar{display:flex;align-items:center;gap:var(--s3);min-width:0}
+.brand{display:flex;align-items:center;gap:var(--s2);font-weight:700;font-size:var(--fs-lg);letter-spacing:-.01em;color:inherit;text-decoration:none}
+.brand svg{width:22px;height:22px}
+.divider{width:1px;height:20px;background:var(--line)}
+.context{color:var(--ink-2);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topright{display:flex;align-items:center;gap:var(--s3);flex:none}
+.proto{font-size:var(--fs-xs);color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:var(--r-pill);padding:3px 10px 3px 8px;font-size:var(--fs-xs);color:var(--ink-2);font-weight:600;background:var(--surface-2);white-space:nowrap}
+.content{flex:1;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr) 388px;gap:var(--s3);padding:var(--s3)}
+.col{display:flex;flex-direction:column;gap:var(--s3);min-height:0}
 
-  /* ---- app ---- */
-  .app{display:flex;flex-direction:column;min-width:0}
-  .topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 26px;border-bottom:1px solid var(--line);background:#fff}
-  .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--accent);font-weight:600}
-  .prof{display:flex;align-items:center;gap:9px}
-  .prof .av{width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
-  .prof small{display:block;color:var(--muted);font-size:11px}
+/* ===== Panels ============================================================ */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);display:flex;flex-direction:column;min-height:0}
+.panel.grow{flex:1}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:10px 14px;border-bottom:1px solid var(--line);flex:none;min-height:42px}
+.ph h2{margin:0;font-size:var(--fs-xs);font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-2)}
+.pb{padding:14px;min-height:0}
+.pb.scroll{overflow:auto;flex:1}
+.count{font-size:var(--fs-xs);font-weight:700;background:var(--ink);color:#fff;border-radius:var(--r-pill);padding:1px 8px;min-width:22px;text-align:center}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid transparent;background:transparent;border-radius:var(--r-sm);color:var(--ink-2)}
+.iconbtn:hover{background:var(--surface-2);border-color:var(--line)}
+.iconbtn[disabled]{opacity:.35;cursor:default}
 
-  .content{padding:22px 26px;display:grid;grid-template-columns:300px minmax(0,1fr) 350px;gap:18px;align-items:start}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-  .card h2{font-size:14px;margin:0 0 12px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .sub{font-size:12px;color:var(--muted)}
-  .muted{color:var(--muted)}
+/* ===== Buttons & segmented controls ====================================== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:var(--r-sm);padding:0 14px;font-weight:600;font-size:var(--fs-sm);min-height:34px}
+.btn:hover{background:#0c141c}
+.btn.ghost{background:var(--surface);color:var(--ink);border-color:var(--line-2);min-height:28px;padding:0 10px;font-size:var(--fs-xs)}
+.btn.ghost:hover{background:var(--surface-2)}
+.btn[disabled]{background:var(--line-2);border-color:var(--line-2);color:var(--ink-2);cursor:wait}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface);overflow:hidden;max-width:100%}
+.seg button{border:0;background:transparent;padding:0 11px;min-height:30px;font-size:var(--fs-sm);font-weight:500;color:var(--ink-2);white-space:nowrap}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button:hover{background:var(--surface-2)}
+.seg button.on{background:var(--ink);color:#fff}
+.seg.full{display:flex}.seg.full button{flex:1;padding:0 6px}
 
-  /* upload */
-  .drop{border:2px dashed var(--line);border-radius:12px;padding:22px 14px;text-align:center;color:var(--muted);cursor:pointer}
-  .drop:hover{border-color:var(--accent);color:var(--ink)}
-  .drop .cloud{font-size:26px}
-  .btn{background:var(--accent);color:#fff;border:none;border-radius:9px;padding:9px 14px;font-weight:600;width:100%;margin-top:12px}
-  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);width:auto;margin:0}
-  .filecard{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:9px;margin-top:12px}
-  .filecard img{width:42px;height:42px;border-radius:7px;object-fit:cover;background:#000}
-  .filecard .ok{margin-left:auto;color:#16a34a;font-size:18px}
+/* ===== Radiograph card (upload) ========================================== */
+.drop{border:1.5px dashed var(--line-2);border-radius:var(--r);padding:var(--s5) var(--s3);text-align:center;color:var(--ink-2);cursor:pointer;background:var(--surface-2);display:flex;flex-direction:column;align-items:center;gap:var(--s2)}
+.drop:hover,.drop.over{border-color:var(--ink-2);background:#eef1f4}
+.drop svg.i{width:22px;height:22px;color:var(--muted)}
+.drop b{font-weight:600;font-size:var(--fs-sm);color:var(--ink)}
+#uploadCard.compact .drop{display:none}
+.filecard{display:flex;align-items:center;gap:var(--s3)}
+.filecard img{width:56px;height:40px;border-radius:4px;object-fit:cover;background:#000;flex:none}
+.filecard .fname{font-size:var(--fs-sm);font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.filecard .fmeta{font-size:var(--fs-xs);color:var(--muted)}
+.status{margin:var(--s2) 0 0;font-size:var(--fs-sm);color:var(--err-ink)}
+.status:empty{display:none}
+.anon{margin:var(--s2) 0 0;font-size:var(--fs-xs);color:var(--muted);line-height:1.4}
 
-  /* findings list */
-  .frow{display:flex;align-items:center;gap:9px;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px;border-radius:7px}
-  .frow:last-child{border:none}
-  .frow.click{cursor:pointer}
-  .frow.click:hover{background:var(--accent2)}
-  .dot{width:9px;height:9px;border-radius:50%;flex:none}
-  .frow b{margin-left:auto}
+/* ===== Findings worklist ================================================= */
+.strip{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-bottom:var(--s3)}
+.strip div{padding:8px 10px;background:var(--surface-2)}
+.strip div + div{border-left:1px solid var(--line)}
+.strip b{display:block;font-size:var(--fs-lg);line-height:1.2;font-variant-numeric:tabular-nums}
+.strip small{font-size:var(--fs-xs);color:var(--muted);line-height:1.25;display:block}
+.whead{display:grid;grid-template-columns:40px 1fr auto;gap:var(--s2);font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 8px 6px;border-bottom:1px solid var(--line)}
+.wrow{display:grid;grid-template-columns:40px 1fr auto;gap:var(--s2);align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:9px 8px;border-radius:0}
+.wrow:hover{background:var(--surface-2)}
+.wrow.sel{background:#e9edf2;box-shadow:inset 3px 0 0 var(--ink)}
+.wnum{font-size:var(--fs-lg);font-weight:700;font-variant-numeric:tabular-nums}
+.wname{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);font-weight:600;line-height:1.3}
+.wsub{display:block;font-size:var(--fs-xs);color:var(--muted);line-height:1.3}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+.wnote{margin:var(--s3) 0 0;font-size:var(--fs-xs);color:var(--muted);line-height:1.45}
+.emptynote{color:var(--muted);font-size:var(--fs-sm);margin:0}
 
-  /* toolbar */
-  .toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-  .toolbar button{padding:6px 13px;font-size:12px;border:1px solid var(--line);background:#fff;border-radius:999px;color:var(--muted);font-weight:600}
-  .toolbar button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* ===== Certainty ========================================================= */
+.cert{display:inline-flex;align-items:center;font-size:var(--fs-xs);font-weight:600;border-radius:var(--r-sm);padding:2px 8px;border:1px solid transparent;white-space:nowrap}
+.cert.low{background:var(--warn-soft);color:var(--warn-ink);border-color:var(--warn-line)}
+.cert.medium{background:var(--surface-2);color:var(--ink-2);border-color:var(--line-2)}
+.cert.high{background:var(--ok-soft);color:var(--ok-ink);border-color:var(--ok-line)}
+.review{display:flex;gap:var(--s2);align-items:flex-start;background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:var(--r);padding:var(--s2) var(--s3);font-size:var(--fs-sm);margin:var(--s3) 0 0}
+.review svg.i{margin-top:2px}
 
-  /* stage + zoom */
-  #stagewrap{position:relative}
-  #stage{position:relative;display:block;width:100%;min-height:320px;line-height:0;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#0d0d0d;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-  #stage.grabbing{cursor:grabbing}
-  #zoomwrap{position:relative;transform-origin:0 0;will-change:transform;line-height:0}
-  #stage img.base,#stage img.mask{width:100%;display:block;-webkit-user-drag:none;user-drag:none;user-select:none;pointer-events:none}
-  #stage img.mask{position:absolute;inset:0;pointer-events:none}
-  #stage .ph{color:#aaa;padding:40px;line-height:1.5;text-align:center}
-  .tbox{position:absolute;border:2px solid transparent;border-radius:3px;cursor:pointer;transition:.1s;background:transparent}
-  .tbox:hover{border-color:var(--accent);background:rgba(124,92,255,.14)}
-  .tbox.sel{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--accent)}
-  .tbox .tag{position:absolute;top:-17px;left:0;font-size:10px;background:#000a;color:#fff;padding:0 4px;border-radius:3px;white-space:nowrap;display:none}
-  .tbox:hover .tag,.tbox.sel .tag{display:block}
-  #zoomctl{position:absolute;top:10px;right:10px;display:none;flex-direction:column;gap:7px;z-index:6}
-  #zoomctl button{width:36px;height:36px;padding:0;font-size:17px;line-height:1;background:#fffffff2;border:1px solid var(--line);border-radius:9px;box-shadow:0 1px 5px #0003}
-  #stagewrap.full{position:fixed;inset:0;z-index:60;background:#000;border-radius:0}
-  #stagewrap.full #stage{height:100vh;min-height:100vh;border-radius:0;border:none}
-  #stagewrap.full #zoomctl{top:16px;right:16px}
-  #rmark{position:absolute;left:12px;bottom:10px;color:#fff;font-weight:700;font-size:13px;z-index:4;text-shadow:0 1px 3px #000}
+/* ===== Viewer ============================================================ */
+.viewer .ph{flex-wrap:wrap}
+.viewer .pb{display:flex;flex-direction:column;overflow:auto;flex:1}
+#stagewrap{position:relative;background:var(--stage);border-radius:var(--r);overflow:hidden;flex:none}
+#stage{position:relative;display:block;width:100%;line-height:0;background:var(--stage);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#stage.grabbing{cursor:grabbing}
+#stagewrap:has(.placeholder){flex:1;display:flex}
+#stage:has(.placeholder){flex:1;min-height:400px;display:flex;align-items:center;justify-content:center;cursor:default}
+.placeholder{color:#8a96a3;line-height:1.5;text-align:center;font-size:var(--fs-md);padding:var(--s6)}
+.placeholder svg.i{width:28px;height:28px;display:block;margin:0 auto var(--s2);color:#5b6672}
+#zoomwrap{position:relative;transform-origin:0 0;line-height:0;--z:1}
+#stage img.base,#stage img.mask{width:100%;display:block;-webkit-user-drag:none;user-select:none;pointer-events:none}
+#stage img.mask{position:absolute;inset:0;opacity:.5}
+#stage.nomark #masklayer,#stage.nomark .tbox{visibility:hidden}
+.tbox{position:absolute;border:calc(1.5px / var(--z)) solid transparent;border-radius:calc(2px / var(--z));cursor:pointer;background:transparent;--c:#fff}
+.tbox:hover{border-color:rgba(255,255,255,.9);background:rgba(255,255,255,.06)}
+.tbox.sel{border-color:var(--c);box-shadow:0 0 0 calc(1px / var(--z)) rgba(0,0,0,.55)}
+.tbox .tag{position:absolute;bottom:100%;left:calc(-1.5px / var(--z));margin-bottom:calc(3px / var(--z));font-size:11.5px;font-weight:600;line-height:1.35;background:rgba(10,14,19,.9);color:#fff;padding:1px 6px;border-radius:3px;white-space:nowrap;display:none;pointer-events:none;transform:scale(calc(1 / var(--z)));transform-origin:0 100%}
+.tbox .tag i{display:inline-block;width:.62em;height:.62em;border-radius:50%;margin-right:.4em;background:var(--c)}
+.tbox:hover .tag,.tbox.sel .tag,.tbox.pin .tag{display:block}
+.omark{position:absolute;top:10px;z-index:4;color:#fff;font-weight:700;font-size:var(--fs-sm);line-height:1;padding:4px 7px;background:rgba(10,14,19,.6);border:1px solid rgba(255,255,255,.28);border-radius:4px;pointer-events:none;display:none}
+.omark.rt{left:10px}.omark.lt{right:10px}
+#zoomctl{position:absolute;bottom:10px;right:10px;display:none;align-items:center;gap:2px;z-index:6;background:rgba(10,14,19,.78);border:1px solid rgba(255,255,255,.2);border-radius:var(--r-sm);padding:2px}
+#zoomctl button{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:28px;padding:0 6px;border:0;background:transparent;color:#e8edf2;border-radius:4px;font-size:var(--fs-xs);font-weight:600}
+#zoomctl button:hover{background:rgba(255,255,255,.14)}
+#zoomctl button.on{background:rgba(255,255,255,.22)}
+#zoomctl .zl{min-width:44px;text-align:center;color:#c3ccd5;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+#zoomctl .zsep{width:1px;height:16px;background:rgba(255,255,255,.2);margin:0 2px}
+#stagewrap.full{position:fixed;inset:0;z-index:60;border-radius:0}
+#stagewrap.full #stage{height:100vh}
+#hint{margin:var(--s2) 0 0;font-size:var(--fs-xs);color:var(--muted)}
+#hint:empty{display:none}
 
-  /* numbering chart */
-  .chart{margin-top:14px;display:flex;flex-direction:column;gap:6px}
-  .crow{display:grid;grid-template-columns:repeat(16,1fr);gap:5px}
-  .tnum{border:1px solid var(--line);border-radius:7px;padding:5px 0;text-align:center;font-size:11px;color:var(--muted);position:relative;background:#fff}
-  .tnum.none{opacity:.4}
-  .tnum.dz{cursor:pointer;color:var(--ink);font-weight:700;border-color:#d9cfff}
-  .tnum.dz:hover{background:var(--accent2)}
-  .tnum.sel{outline:2px solid var(--accent)}
-  .tnum .tdot{display:block;width:6px;height:6px;border-radius:50%;margin:3px auto 0}
+/* ===== Tooth chart & legend ============================================== */
+.chart{margin-top:var(--s3)}
+.chart:empty{display:none}
+.chead{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin-bottom:6px}
+.chead b{font-size:var(--fs-xs);font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-2)}
+.chead span{font-size:var(--fs-xs);color:var(--muted)}
+.crow{display:grid;grid-template-columns:16px minmax(0,1fr) 1px minmax(0,1fr) 16px;gap:6px;align-items:center}
+.crow + .crow{margin-top:4px}
+.cq{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.cmid{align-self:stretch;background:var(--line-2)}
+.cside{font-size:var(--fs-xs);font-weight:700;color:var(--muted);text-align:center}
+.tnum{position:relative;border:1px solid var(--line);border-radius:5px;padding:4px 0 9px;text-align:center;font-size:var(--fs-xs);line-height:1.2;color:var(--ink-2);background:var(--surface);font-variant-numeric:tabular-nums;cursor:pointer}
+.tnum:hover{background:var(--surface-2);border-color:var(--line-2)}
+.tnum .tdot{position:absolute;left:50%;bottom:3px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--c-none)}
+.tnum.none{border-style:dashed;color:#9aa5b1;background:transparent;cursor:default}
+.tnum.none:hover{background:transparent;border-color:var(--line)}
+.tnum.none .tdot{display:none}
+.tnum.dz{color:var(--ink);font-weight:700;border-color:var(--line-2)}
+.tnum.sel{outline:2px solid var(--ink);outline-offset:1px}
+.legend{display:flex;gap:var(--s2) var(--s4);flex-wrap:wrap;font-size:var(--fs-xs);margin-top:var(--s3);color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:50%;display:inline-block}
+.sw.nd{border-radius:3px;border:1px dashed #9aa5b1;background:transparent}
 
-  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-top:12px;color:var(--muted)}
-  .legend span{display:inline-flex;align-items:center;gap:5px}.sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+/* ===== Tooth report ====================================================== */
+.guide{color:var(--muted);text-align:center;padding:var(--s6) var(--s3);font-size:var(--fs-sm);line-height:1.5}
+.guide svg.i{width:26px;height:26px;display:block;margin:0 auto var(--s2);color:#9aa5b1}
+.dhead{display:flex;align-items:center;gap:var(--s3)}
+.dnum{flex:none;min-width:52px;height:52px;padding:0 6px;border-radius:var(--r);border:1px solid var(--line-2);border-bottom:4px solid var(--c,var(--c-none));display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;background:var(--surface-2)}
+.dtitle{font-size:var(--fs-lg);font-weight:700;line-height:1.25}
+.dsub{font-size:var(--fs-sm);color:var(--muted);line-height:1.35}
+.drow{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-top:var(--s3)}
+.dnav{display:inline-flex;align-items:center;gap:2px;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.tabs{display:flex;gap:var(--s1);border-bottom:1px solid var(--line);margin:var(--s3) 0 var(--s3)}
+.tab{padding:var(--s2) var(--s2);color:var(--muted);font-weight:600;font-size:var(--fs-sm);border:0;border-bottom:2px solid transparent;background:transparent;white-space:nowrap;margin-bottom:-1px}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--ink);border-color:var(--ink)}
+.tabbody{font-size:var(--fs-md)}
+.tabbody h4{margin:var(--s3) 0 var(--s1);font-size:var(--fs-sm);font-weight:700}
+.tabbody h4:first-child{margin-top:0}
+.tabbody p{margin:0 0 var(--s2);color:var(--ink-2)}
+.tabbody ol,.tabbody ul{margin:var(--s1) 0 var(--s2);padding-left:20px;color:var(--ink-2)}
+.tabbody li{margin:2px 0}
+.flabel{display:block;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:var(--s2) 0 4px}
+.scores{margin:0 0 var(--s3)}
+.score{display:grid;grid-template-columns:118px 1fr 40px;align-items:center;gap:var(--s2);font-size:var(--fs-sm);padding:2px 0}
+.score .bar{height:6px;background:var(--line);border-radius:var(--r-pill);overflow:hidden}
+.score .bar i{display:block;height:100%;border-radius:var(--r-pill)}
+.score b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.score.top{font-weight:600}
+details.tech{margin:var(--s4) 0 0;font-size:var(--fs-sm);color:var(--muted);border-top:1px solid var(--line);padding-top:var(--s2)}
+details.tech summary{cursor:pointer;font-weight:600;padding:var(--s1) 0}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:var(--s2) 0}
+.mcell{background:var(--surface);padding:var(--s2) var(--s3)}
+.mcell small{color:var(--muted);font-size:var(--fs-xs);display:block}
+.mcell b{font-size:var(--fs-md);font-variant-numeric:tabular-nums;color:var(--ink)}
 
-  /* summary */
-  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-  .stat{border:1px solid var(--line);border-radius:11px;padding:12px}
-  .stat b{font-size:24px;display:block}
-  .stat small{color:var(--muted);font-size:11px}
+/* ===== AI explanation ==================================================== */
+.expfig{margin:var(--s3) 0;display:flex;align-items:flex-end;gap:var(--s3)}
+.expfig img{max-width:46%;max-height:132px;display:block;border-radius:var(--r-sm);background:#000}
+.expfig figcaption{font-size:var(--fs-xs);color:var(--muted);line-height:1.4}
+.fnd{border:1px solid var(--line);border-left:3px solid var(--ink-2);border-radius:var(--r);padding:var(--s3) var(--s3) var(--s3) 14px;margin:var(--s2) 0;background:var(--surface)}
+.fnd.rec{border-left-color:var(--muted)}
+.fnd.declined{border-color:var(--warn-line);border-left-color:var(--warn-ink);background:var(--warn-soft)}
+.fhead{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s1)}
+.fhead b{font-size:var(--fs-sm);display:inline-flex;align-items:center;gap:6px}
+.stc{font-size:var(--fs-xs);color:var(--muted)}
+.stc b{font-size:var(--fs-xs);color:var(--ink-2);text-transform:capitalize}
+.fnd p{margin:var(--s1) 0 var(--s2);color:var(--ink);line-height:1.55}
+.fnd ul{margin:0;padding-left:18px;color:var(--ink-2);font-size:var(--fs-sm)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s1)}
+.chip{font-size:var(--fs-xs);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:1px 7px;color:var(--ink-2);background:var(--surface)}
+.byline{font-size:var(--fs-xs);color:var(--muted);margin-top:var(--s3)}
+.msg{display:flex;gap:var(--s2);align-items:flex-start;color:var(--ink-2);font-size:var(--fs-sm);margin:var(--s2) 0 var(--s3)}
+.msg svg.i{margin-top:2px;color:var(--warn-ink)}
+.nsteps{margin:var(--s2) 0 var(--s4);padding:0;list-style:none;counter-reset:st}
+.nsteps li{margin-bottom:var(--s3);padding-left:30px;position:relative;counter-increment:st}
+.nsteps li::before{content:counter(st);position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.nsteps li p{margin:0 0 4px}
+.skeleton{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--line) 25%,var(--surface-2) 50%,var(--line) 75%);background-size:200% 100%;animation:shimmer 1.2s infinite;margin:8px 0}
+@keyframes shimmer{to{background-position:-200% 0}}
 
-  /* detail panel */
-  #detail .empty{color:var(--muted);text-align:center;padding:40px 10px;font-size:13px}
-  .badge{font-size:11px;padding:2px 9px;border-radius:999px;font-weight:600}
-  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
-  .mcell{background:#fff;padding:11px}
-  .mcell small{color:var(--muted);font-size:11px;display:block}
-  .mcell b{font-size:17px}
-  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:6px 0 12px;font-size:12px;overflow-x:auto}
-  .tab{padding:7px 10px;color:var(--muted);font-weight:600;border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}
-  .tab.on{color:var(--accent);border-color:var(--accent)}
-  .mock{font-size:10px;background:#fff3cd;color:#92750a;border:1px solid #f5e3a3;border-radius:999px;padding:1px 7px;font-weight:600}
-  .tabbody h4{margin:14px 0 4px;font-size:13px}
-  .tabbody p{margin:0 0 8px;font-size:12.5px;color:#4a443b}
-  .tabbody ol{margin:4px 0;padding-left:18px;font-size:12.5px;color:#4a443b}
-  .scards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}
-  .sc{border:1px solid var(--line);border-radius:10px;padding:9px;background:#fafafa}
-  .sc small{font-size:10px;color:var(--muted);display:block}
-  .sc b{font-size:13px;display:block;margin:2px 0;line-height:1.2}
-  .sc .sct{font-size:10px;color:var(--muted)}
+/* ===== Loader ============================================================ */
+#loader{position:fixed;inset:0;background:rgba(13,19,26,.5);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:50}
+#loader.show{display:flex}
+.loader-card{background:var(--surface);border-radius:var(--r-lg);padding:var(--s5);width:min(420px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.25);animation:pop .2s ease}
+@keyframes pop{from{transform:scale(.97);opacity:0}to{transform:scale(1);opacity:1}}
+.loader-card h3{margin:0 0 var(--s1);font-size:var(--fs-lg)}
+.loader-card .s{font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--s4)}
+.steps{list-style:none;margin:0;padding:0}
+.step{display:flex;align-items:center;gap:var(--s3);padding:6px 0;font-size:var(--fs-md);color:var(--muted);opacity:.55;transition:opacity .2s}
+.step.active,.step.done{opacity:1;color:var(--ink)}.step.active{font-weight:600}
+.step .ic{width:18px;height:18px;border-radius:50%;border:2px solid var(--line-2);flex:none;position:relative}
+.step.active .ic{border-color:var(--ink);border-top-color:transparent;animation:spin .7s linear infinite}
+.step.done .ic{border-color:var(--ok-ink);background:var(--ok-ink);animation:none}
+.step.done .ic::after{content:"";position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loaderNote{font-size:var(--fs-sm);color:var(--muted);margin:var(--s4) 0 0;display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+#loaderNote.err{color:var(--err-ink)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-  /* loader modal */
-  #loader{position:fixed;inset:0;background:rgba(28,26,23,.55);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:50}
-  #loader.show{display:flex}
-  .loader-card{background:#fff;border-radius:16px;padding:24px 28px;width:min(420px,92vw);box-shadow:0 20px 60px #0003;animation:pop .25s ease}
-  @keyframes pop{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
-  .loader-card h3{margin:0 0 4px;font-size:17px;display:flex;align-items:center;gap:9px}
-  .loader-card .s{font-size:12px;color:var(--muted);margin:0 0 14px}
-  .dots{display:inline-flex;gap:3px;margin-left:2px}
-  .dots i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:blink 1s infinite}
-  .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
-  @keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
-  .steps{list-style:none;margin:0;padding:0}
-  .step{display:flex;align-items:center;gap:11px;padding:7px 0;font-size:14px;color:var(--muted);opacity:.5;transition:.25s}
-  .step.active,.step.done{opacity:1;color:var(--ink)}.step.active{font-weight:600}
-  .step .ic{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none;position:relative;box-sizing:border-box}
-  .step.active .ic{border-color:var(--accent);border-top-color:transparent;animation:spin .7s linear infinite}
-  .step.done .ic{border-color:#16a34a;background:#16a34a;animation:none}
-  .step.done .ic::after{content:"";position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  #loaderNote{font-size:12px;color:var(--muted);margin-top:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  @media(max-width:1100px){.content{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+/* ===== Smaller screens =================================================== */
+@media(max-width:1280px){
+  .app{height:auto;min-height:100vh}
+  .content{grid-template-columns:272px minmax(0,1fr)}
+  #detail{grid-column:1 / -1}
+  .pb.scroll,.viewer .pb{overflow:visible}
+  .proto{display:none}
+}
+@media(max-width:860px){.content{grid-template-columns:1fr}.context,.divider{display:none}}
 </style>
 </head>
 <body>
-<div id="loader">
+<!-- icon sprite (inline, no external files) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.5V2.5M4.8 5.7 8 2.5l3.2 3.2M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3 8h10"/></symbol>
+  <symbol id="i-full" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7L8 2.2ZM8 6.5v3M8 11.4v.1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.4M8 5.2v.1"/></symbol>
+  <symbol id="i-image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="m2.5 11 3.2-3.2 2.6 2.6 2-2 3.2 3.2"/></symbol>
+  <symbol id="i-tooth" viewBox="0 0 16 16"><path d="M5.2 2.3c1.1 0 1.7.6 2.8.6s1.7-.6 2.8-.6c1.6 0 2.7 1.3 2.7 3.1 0 1.5-.6 2.4-1 3.6-.4 1.300-.5 4.700-1.700 4.700-1.100 0-.8-3.300-2.800-3.300s-1.700 3.300-2.800 3.300c-1.200 0-1.300-3.400-1.700-4.700-.4-1.200-1-2.100-1-3.600 0-1.800 1.100-3.100 2.700-3.100Z"/></symbol>
+</svg>
+
+<div id="loader" role="status" aria-live="polite">
   <div class="loader-card">
-    <h3>🦷 Analyzing OPG <span class="dots"><i></i><i></i><i></i></span></h3>
-    <p class="s">Pipeline Stage 1 → Stage 2 running on the server</p>
+    <h3>Analysing the radiograph</h3>
+    <p class="s">A few seconds with a graphics card; up to a minute without one.</p>
     <ul class="steps" id="steps"></ul>
     <p id="loaderNote"></p>
   </div>
 </div>
 
-<div class="layout">
-  <!-- sidebar -->
-  <aside class="sidebar">
-    <div class="brand">🦷 OPG-Live</div>
-    <div class="nav on"><span class="ic">▦</span> Dashboard</div>
-    <div class="nav"><span class="ic">⤓</span> Upload &amp; Analyze</div>
-    <div class="nav"><span class="ic">☻</span> Patients</div>
-    <div class="nav"><span class="ic">↺</span> History</div>
-    <div class="nav"><span class="ic">▤</span> Reports</div>
-    <div class="nav"><span class="ic">⚙</span> Settings</div>
-    <div class="help"><b>Need help?</b><br>See the user guide ↗</div>
-    <button class="sbtoggle" onclick="toggleSidebar()">◁ Hide sidebar</button>
-    <div class="ver">OPG-Live v2.0.0 · MVP</div>
-  </aside>
+<div class="app">
+  <header class="topbar">
+    <div class="brandbar">
+      <a class="brand" href="/" title="Main page">
+        <svg viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5.5" fill="#17212c"/><path d="M5 14.5c0-4.600 2.600-7.500 6-7.500s6 2.900 6 7.500" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        OPG-Live
+      </a>
+      <span class="divider"></span>
+      <span class="context">Panoramic radiograph review</span>
+    </div>
+    <div class="topright">
+      <span class="proto">Research prototype</span>
+      <span class="pill" title="The AI can miss findings or be wrong. Always confirm clinically."><svg class="i" style="width:14px;height:14px"><use href="#i-info"/></svg>Decision support only · confirm clinically</span>
+    </div>
+  </header>
 
-  <!-- app -->
-  <div class="app">
-    <header class="topbar">
-      <div style="display:flex;align-items:center;gap:12px">
-        <button id="showSb" onclick="toggleSidebar()" title="Show sidebar">☰</button>
-        <strong>Dashboard</strong>
-      </div>
-      <div style="display:flex;align-items:center;gap:14px">
-        <span class="pill">✦ OPG-Live AI</span>
-        <div class="prof"><div class="av">A</div><div><b style="font-size:13px">OPG-Live</b><small>Decision Support</small></div></div>
-      </div>
-    </header>
-
-    <div class="content">
-      <!-- COLUMN 1 -->
-      <div style="display:flex;flex-direction:column;gap:16px">
-        <section class="card">
-          <h2>1 · Upload OPG <span class="sub">ⓘ</span></h2>
-          <div class="drop" id="drop">
-            <div class="cloud">⤒</div>
-            <div>Click or drag &amp; drop an OPG file here</div>
-            <div class="sub">Format: JPG, PNG</div>
-            <button class="btn" type="button">Choose File</button>
+  <div class="content">
+    <!-- LEFT: radiograph + findings worklist -->
+    <aside class="col">
+      <section class="panel" id="uploadCard">
+        <div class="ph"><h2>Radiograph</h2></div>
+        <div class="pb">
+          <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose a panoramic radiograph">
+            <svg class="i"><use href="#i-upload"/></svg>
+            <b>Drop a panoramic radiograph here</b>
+            <span class="sub">JPG or PNG</span>
+            <span class="btn" style="margin-top:4px">Choose file</span>
           </div>
           <input type="file" id="file" accept="image/*" style="display:none">
           <div id="filecard"></div>
-          <p class="sub" id="status" style="margin:10px 0 0"></p>
-        </section>
-
-        <section class="card">
-          <h2>AI Findings <span class="sub">(Summary)</span></h2>
-          <div id="findings"><p class="sub">Upload an OPG to detect lesions.</p></div>
-        </section>
-      </div>
-
-      <!-- COLUMN 2 -->
-      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-        <section class="card">
-          <h2><span id="vtitle">2 · AI Segmentation Result</span></h2>
-          <div class="toolbar" id="toolbar" style="display:none">
-            <button data-mode="overview" onclick="setMode('overview')" class="on">Overview</button>
-            <button data-mode="bbox" onclick="setMode('bbox')">BBox</button>
-            <button data-mode="mask" onclick="setMode('mask')">Mask</button>
-            <button data-mode="hybrid" onclick="setMode('hybrid')">Hybrid</button>
-            <button data-mode="hide" onclick="setMode('hide')">Hide</button>
-            <button data-mode="tooth" onclick="setMode('tooth')">Per tooth</button>
-          </div>
-          <div id="stagewrap">
-            <div id="stage"><p class="ph">Segmentation result appears here after upload.</p></div>
-            <div id="rmark" style="display:none">R</div>
-            <div id="zoomctl">
-              <button onclick="zoomBy(1.25)" title="Zoom in">＋</button>
-              <button onclick="zoomBy(0.8)" title="Zoom out">－</button>
-              <button onclick="resetZoom()" title="Reset">⟲</button>
-              <button onclick="toggleFull()" title="Focus / Fullscreen (Esc to exit)">⛶</button>
-            </div>
-          </div>
-          <p class="sub" id="hint" style="margin:8px 0 0"></p>
-          <div class="chart" id="chart"></div>
-          <div class="legend" id="legend" style="display:none">
-            <span><i class="sw" style="background:#8b5cf6"></i>Impacted</span>
-            <span><i class="sw" style="background:#eab308"></i>Caries</span>
-            <span><i class="sw" style="background:#ef4444"></i>Periapical</span>
-            <span><i class="sw" style="background:#3b82f6"></i>Deep Caries</span>
-            <span><i class="sw" style="background:#cbd5c0"></i>Healthy tooth</span>
-          </div>
-        </section>
-
-        <section class="card">
-          <h2>3 · Analysis Summary <button class="btn ghost" onclick="exportReport()">⤓ Export Report</button></h2>
-          <div class="stats" id="stats">
-            <div class="stat"><b>–</b><small>Total Teeth</small></div>
-            <div class="stat"><b>–</b><small>Impacted</small></div>
-            <div class="stat"><b>–</b><small>Caries</small></div>
-            <div class="stat"><b>–</b><small>Periapical</small></div>
-            <div class="stat"><b>–</b><small>Healthy Teeth</small></div>
-          </div>
-        </section>
-      </div>
-
-      <!-- COLUMN 3: detail -->
-      <section class="card" id="detail">
-        <h2>Tooth Detail <span id="dclose" class="sub" style="cursor:pointer;display:none" onclick="closeDetail()">✕</span></h2>
-        <div id="detailbody"><div class="empty">Click a tooth on the image or the numbering to see segmentation detail.</div></div>
+          <p class="status" id="status" role="alert"></p>
+          <p class="anon">Use anonymised images only.</p>
+        </div>
       </section>
-    </div>
+
+      <section class="panel grow">
+        <div class="ph"><h2>Findings</h2><span class="count" id="fcount" style="display:none">0</span></div>
+        <div class="pb scroll" id="findings"><p class="emptynote">Findings are listed here, tooth by tooth, once a radiograph has been analysed.</p></div>
+      </section>
+    </aside>
+
+    <!-- CENTRE: the radiograph -->
+    <main class="panel viewer">
+      <div class="ph">
+        <h2>Viewer</h2>
+        <div class="seg" id="toolbar" role="group" aria-label="View" style="display:none">
+          <button data-mode="overview" onclick="setMode('overview')" class="on">All findings</button>
+          <button data-mode="tooth" onclick="setMode('tooth')">Select a tooth</button>
+          <button data-mode="bbox" onclick="setMode('bbox')">Boxes</button>
+          <button data-mode="mask" onclick="setMode('mask')">Outlines</button>
+          <button data-mode="hybrid" onclick="setMode('hybrid')">Boxes + outlines</button>
+          <button data-mode="hide" onclick="setMode('hide')">Original</button>
+        </div>
+      </div>
+      <div class="pb">
+        <div id="stagewrap">
+          <div id="stage"><div class="placeholder"><svg class="i"><use href="#i-image"/></svg>The radiograph is shown here after it has been analysed.</div></div>
+          <span class="omark rt" title="Patient's right">R</span>
+          <span class="omark lt" title="Patient's left">L</span>
+          <div id="zoomctl">
+            <button onclick="zoomBy(0.8)" title="Zoom out" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button>
+            <span class="zl" id="zlevel">100%</span>
+            <button onclick="zoomBy(1.25)" title="Zoom in" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button>
+            <span class="zsep"></span>
+            <button onclick="resetZoom()" title="Fit the whole radiograph">Fit</button>
+            <button id="markbtn" onclick="toggleMarking()" title="Show or hide the marking on the selected tooth (M)" aria-label="Show or hide the marking" style="display:none"><svg class="i"><use href="#i-eye"/></svg></button>
+            <button onclick="toggleFull()" title="Full screen (Esc to exit)" aria-label="Full screen"><svg class="i"><use href="#i-full"/></svg></button>
+          </div>
+        </div>
+        <p id="hint"></p>
+        <div class="chart" id="chart"></div>
+        <div class="legend" id="legend" style="display:none">
+          <span><i class="sw" style="background:var(--c-impacted)"></i>Impacted tooth</span>
+          <span><i class="sw" style="background:var(--c-caries)"></i>Caries</span>
+          <span><i class="sw" style="background:var(--c-deep)"></i>Deep caries</span>
+          <span><i class="sw" style="background:var(--c-periapical)"></i>Periapical lesion</span>
+          <span><i class="sw" style="background:var(--c-none)"></i>No finding</span>
+          <span><i class="sw nd"></i>Not numbered by the AI</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT: report for the selected tooth -->
+    <section class="panel" id="detail">
+      <div class="ph"><h2>Tooth report</h2>
+        <button class="iconbtn" id="dclose" style="display:none" onclick="closeDetail()" title="Close" aria-label="Close the tooth report"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="pb scroll" id="detailbody"></div>
+    </section>
   </div>
 </div>
 
 <script>
 const API = "";
-const BORDER = {Impacted:"#8b5cf6", Caries:"#eab308", "Periapical Lesion":"#ef4444", "Deep Caries":"#3b82f6"};
-let D = null, _file = null;
-const $ = s => document.querySelector(s);
-
+const BORDER = {Impacted:"#2a78d6", Caries:"#f08c00", "Periapical Lesion":"#1baf7a", "Deep Caries":"#c8312b"};  // = backend COLORS
+const LABEL = {"Impacted":"Impacted tooth","Caries":"Caries","Deep Caries":"Deep caries","Periapical Lesion":"Periapical lesion"};
 const UPPER = [18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28];
 const LOWER = [48,47,46,45,44,43,42,41,31,32,33,34,35,36,37,38];
+const QUAD = {1:"Upper right",2:"Upper left",3:"Lower left",4:"Lower right"};
+const TYPE = {1:"central incisor",2:"lateral incisor",3:"canine",4:"first premolar",5:"second premolar",6:"first molar",7:"second molar",8:"third molar"};
+const GUIDE = `<div class="guide"><svg class="i"><use href="#i-tooth"/></svg>Select a finding from the list, or a marked tooth on the radiograph, to read its report.</div>`;
+const REVIEW_TAU = 0.45;   // review threshold used in the thesis
+
+let D = null, _file = null, _job = 0;
+let _sel = null;           // {det: finding idx | null, fdi: string | null}
+let _selTok = 0;           // ignores a late reply for a tooth that is no longer selected
+let _selOverlay = null;    // outline image of the selected finding
+const $ = s => document.querySelector(s);
+const icon = n => `<svg class="i"><use href="#i-${n}"/></svg>`;
+function esc(x){ return String(x ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function label(d){ return LABEL[d] || d; }
+function colour(d){ return BORDER[d] || "#9aa5b1"; }
+function toothName(fdi){ const s=String(fdi ?? ""); return /^[1-4][1-8]$/.test(s) ? QUAD[s[0]]+" "+TYPE[s[1]] : ""; }
+// detector confidence -> plain-language certainty
+function certainty(c){ return c>=0.7 ? ["high","High"] : c>=REVIEW_TAU ? ["medium","Medium"] : ["low","Low"]; }
+function certBadge(c){ const [k,t]=certainty(c); return `<span class="cert ${k}">AI certainty: ${t}</span>`; }
 
 /* ---------- upload ---------- */
+$("#detailbody").innerHTML = GUIDE;
 $("#drop").onclick = () => $("#file").click();
+$("#drop").onkeydown = e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("#file").click(); } };
 $("#file").onchange = e => { const f = e.target.files[0]; e.target.value=""; if(f) upload(f); };
-$("#drop").ondragover = e => e.preventDefault();
-$("#drop").ondrop = e => { e.preventDefault(); upload(e.dataTransfer.files[0]); };
+$("#drop").ondragover = e => { e.preventDefault(); $("#drop").classList.add("over"); };
+$("#drop").ondragleave = () => $("#drop").classList.remove("over");
+$("#drop").ondrop = e => { e.preventDefault(); $("#drop").classList.remove("over"); upload(e.dataTransfer.files[0]); };
 
+function analyzeError(m){
+  const t = String(m||"");
+  if(/decode/i.test(t)) return "This file could not be read as an image. Please choose a JPG or PNG radiograph.";
+  if(/^HTTP 5|unexpected/i.test(t)) return "The analysis server returned an error. Please try again.";
+  return "The radiograph could not be analysed. Please try again.";
+}
 async function upload(f){
   if(!f) return;
-  _file = f;
+  const job = ++_job;
   showLoader();
-  $("#status").textContent = "⏳ Running YOLOv8 + SAM…";
+  $("#status").textContent = "";
   const fd = new FormData(); fd.append("file", f);
   try{
     const r = await fetch(API+"/api/analyze",{method:"POST",body:fd});
-    let d; try{ d = await r.json(); }catch(e){ d={error:"non-JSON (HTTP "+r.status+")"}; }
-    if(!r.ok||d.error||!d.teeth){ const m=d.error||d.detail||"HTTP "+r.status; errorLoader(m); $("#status").textContent="❌ "+m; return; }
-    D = d;
+    let d; try{ d = await r.json(); }catch(e){ d = {error:"unexpected reply"}; }
+    if(job!==_job) return;
+    if(!r.ok||d.error||!d.teeth){
+      const m = analyzeError(d.error || (r.ok ? "" : "HTTP "+r.status));
+      errorLoader(m); $("#status").textContent = m; return;
+    }
+    D = d; _file = f;
     finishLoader();
-    $("#status").textContent = `✅ ${d.findings.length} lesions · ${d.teeth.length} teeth detected.`;
-    renderFileCard(); renderFindings(); renderStats(); resetView();
-  }catch(e){ errorLoader(e+""); $("#status").textContent="❌ "+e; }
+    closeDetail(); renderFileCard(); renderWorklist(); resetView();
+  }catch(e){
+    if(job!==_job) return;
+    const m = "The analysis server could not be reached. Check that it is running, then try again.";
+    errorLoader(m); $("#status").textContent = m;
+  }
 }
 
 function renderFileCard(){
-  const kb = _file ? (_file.size/1048576).toFixed(1)+" MB" : "";
+  $("#uploadCard").classList.add("compact");
   $("#filecard").innerHTML = `<div class="filecard">
-    <img src="${D.views.raw}"><div><b style="font-size:12.5px">${_file?_file.name:"OPG"}</b>
-    <div class="sub">${kb}</div></div><span class="ok">✓</span></div>`;
+    <img src="${D.views.raw}" alt="">
+    <div style="min-width:0;flex:1"><div class="fname">${esc(_file?_file.name:"Radiograph")}</div>
+      <div class="fmeta num">${D.width} × ${D.height} px</div></div>
+    <button class="btn ghost" onclick="$('#file').click()">Replace</button></div>`;
 }
 
-// count by TOOTH (matches the numbering chart), not by lesion
-function count(dis){ return (D.teeth||[]).filter(t=>t.has_disease && t.disease===dis).length; }
+/* ---------- findings worklist (one row per finding, in tooth order) ---------- */
+// distinct tooth numbers seen (the numbering model sometimes labels one tooth twice)
+function uniqTeeth(){ const m=new Map(); (D.teeth||[]).forEach(t=>{ const k=String(t.fdi); if(!m.has(k)||t.has_disease) m.set(k,t); }); return [...m.values()]; }
+function fdiNum(f){ const n=parseInt(f.fdi,10); return isFinite(n) ? n : 999; }
+function ordered(){ return [...((D&&D.findings)||[])].sort((a,b)=>fdiNum(a)-fdiNum(b) || a.idx-b.idx); }
 
-function renderFindings(){
-  const rows = [
-    ["Impacted", BORDER.Impacted],
-    ["Caries", BORDER.Caries],
-    ["Periapical Lesion", BORDER["Periapical Lesion"]],
-    ["Deep Caries", BORDER["Deep Caries"]],
-  ].map(([d,c])=>{
-    const n = count(d);
-    const click = n>0 ? `class="frow click" onclick="jumpToClass('${d}')"` : `class="frow"`;
-    return `<div ${click}><i class="dot" style="background:${c}"></i>${d}<b>${n}</b></div>`;
+function renderWorklist(){
+  const F = ordered(), nT = uniqTeeth().length, nR = F.filter(f=>f.conf<REVIEW_TAU).length;
+  $("#fcount").style.display = "inline-block"; $("#fcount").textContent = F.length;
+  const strip = `<div class="strip">
+      <div><b>${F.length}</b><small>Findings</small></div>
+      <div><b>${nR}</b><small>Low certainty</small></div>
+      <div><b>${nT}</b><small>Teeth numbered</small></div></div>`;
+  const rows = F.map(f=>{
+    const [k,t] = certainty(f.conf), nm = toothName(f.fdi);
+    return `<button class="wrow" data-det="${f.idx}" onclick="clickDisease(${f.idx})">
+      <span class="wnum">${esc(f.fdi||"?")}</span>
+      <span><span class="wname"><i class="dot" style="background:${colour(f.disease)}"></i>${esc(label(f.disease))}</span>${nm?`<span class="wsub">${nm}</span>`:""}</span>
+      <span class="cert ${k}" title="AI certainty: ${t}">${t}</span></button>`;
   }).join("");
-  const healthy = (D.teeth||[]).filter(t=>!t.has_disease).length;
-  $("#findings").innerHTML = rows +
-    `<div class="frow"><i class="dot" style="background:#cbd5c0"></i>Healthy Teeth<b>${healthy}</b></div>`;
-}
-// click an AI-Findings class row -> open + auto-zoom the first tooth of that class
-function jumpToClass(dis){
-  const t = (D.teeth||[]).find(x=>x.has_disease && x.disease===dis);
-  if(t) clickDisease(t.det_idx);
+  const list = F.length
+    ? `<div class="whead"><span>Tooth</span><span>Finding</span><span>Certainty</span></div>${rows}`
+    : `<p class="emptynote">The AI did not mark any tooth on this radiograph. This does not rule out disease.</p>`;
+  $("#findings").innerHTML = strip + list +
+    `<p class="wnote">Marked and numbered by the AI. It can miss disease or misnumber a tooth, so review the whole radiograph yourself.</p>`;
+  markSelection();
 }
 
-function renderStats(){
-  const total = (D.teeth||[]).length, healthy = D.teeth.filter(t=>!t.has_disease).length;
-  const s = [["Total Teeth",total],["Impacted",count("Impacted")],
-             ["Caries",count("Caries")+count("Deep Caries")],
-             ["Periapical",count("Periapical Lesion")],["Healthy Teeth",healthy]];
-  $("#stats").innerHTML = s.map(([l,v])=>`<div class="stat"><b>${v}</b><small>${l}</small></div>`).join("");
+/* ---------- tooth chart ---------- */
+function toothByFdi(n){ const all=(D.teeth||[]).filter(t=>String(t.fdi)===String(n)); return all.find(t=>t.has_disease) || all[0]; }
+function chartCell(n){
+  const t = toothByFdi(n);
+  if(!t) return `<div class="tnum none" title="Tooth ${n}: not numbered by the AI">${n}</div>`;
+  if(t.has_disease)
+    return `<div class="tnum dz" data-fdi="${n}" onclick="clickDisease(${t.det_idx})" title="Tooth ${n}: possible ${esc(label(t.disease).toLowerCase())}">${n}<i class="tdot" style="background:${colour(t.disease)}"></i></div>`;
+  return `<div class="tnum" data-fdi="${n}" onclick="clickHealthy('${n}')" title="Tooth ${n}: no finding">${n}<i class="tdot"></i></div>`;
 }
-
-/* ---------- numbering chart ---------- */
-function toothByFdi(n){ return (D.teeth||[]).find(t=>String(t.fdi)===String(n)); }
 function chartRow(arr){
-  return arr.map(n=>{
-    const t = toothByFdi(n);
-    if(!t) return `<div class="tnum none"><span>${n}</span></div>`;
-    if(t.has_disease){
-      const c = BORDER[t.disease]||"#22c55e";
-      return `<div class="tnum dz" data-fdi="${n}" onclick="clickDisease(${t.det_idx})"><span>${n}</span><i class="tdot" style="background:${c}"></i></div>`;
-    }
-    return `<div class="tnum" data-fdi="${n}" onclick="clickHealthy('${n}')"><span>${n}</span><i class="tdot" style="background:#cbd5c0"></i></div>`;
-  }).join("");
+  return `<div class="crow"><span class="cside">R</span><div class="cq">${arr.slice(0,8).map(chartCell).join("")}</div><span class="cmid"></span><div class="cq">${arr.slice(8).map(chartCell).join("")}</div><span class="cside">L</span></div>`;
 }
 function renderChart(){
-  $("#chart").innerHTML = `<div class="crow">${chartRow(UPPER)}</div><div class="crow">${chartRow(LOWER)}</div>`;
+  $("#chart").innerHTML = `<div class="chead"><b>Tooth chart (FDI)</b><span>Patient's right is on the left, as on the radiograph</span></div>${chartRow(UPPER)}${chartRow(LOWER)}`;
+}
+
+/* ---------- selection shown in the list, the chart and on the radiograph ---------- */
+function markSelection(){
+  const det = _sel && _sel.det!=null ? String(_sel.det) : null, fdi = _sel ? String(_sel.fdi ?? "") : null;
+  document.querySelectorAll(".wrow").forEach(b=>b.classList.toggle("sel", det!==null && b.dataset.det===det));
+  document.querySelectorAll(".tnum").forEach(b=>b.classList.toggle("sel", !!fdi && b.dataset.fdi===fdi));
+  document.querySelectorAll(".tbox").forEach(b=>b.classList.toggle("sel",
+    det!==null ? b.dataset.det===det : (!!fdi && b.dataset.det==="" && b.dataset.fdi===fdi)));
 }
 
 /* ---------- view modes ---------- */
 let MODE = "overview";
-function resetView(){ _zs=1; _ztx=0; _zty=0; setMode("overview"); }   // new upload = fit
+const HINT = {
+  overview:"Each marked tooth shows its number and the possible finding. Click one to open its report.",
+  tooth:"Click any tooth to open its report. Only the selected tooth is marked.",
+  bbox:"Boxes show where the AI located each finding.",
+  mask:"Outlines show the tooth the AI segmented for each finding.",
+  hybrid:"Each finding is shown with its box and its outline.",
+  hide:"All markings are hidden.",
+};
+function resetView(){ _zs=1; _ztx=0; _zty=0; setMode("overview"); }   // new radiograph = fit
 function setMode(m){
+  if(!D) return;
   MODE = m;
-  $("#toolbar").style.display = "flex";
+  $("#toolbar").style.display = "inline-flex";
   $("#zoomctl").style.display = "flex";
-  $("#rmark").style.display = "block";
   $("#legend").style.display = "flex";
+  document.querySelectorAll(".omark").forEach(x=>x.style.display="block");
   document.querySelectorAll("#toolbar button").forEach(b=>b.classList.toggle("on", b.dataset.mode===m));
+  $("#markbtn").style.display = m==="tooth" ? "inline-flex" : "none";
+  $("#hint").textContent = HINT[m] + " Scroll to zoom, drag to move.";
   renderChart();
-
-  if(m === "tooth"){
-    $("#vtitle").textContent = "2 · Per Tooth — click a tooth";
-    $("#hint").textContent = "Click a tooth → SAM mask + metrics. Scroll = zoom, drag = pan.";
-    $("#stage").innerHTML = `<div id="zoomwrap"><img class="base" src="${D.views.raw}"><div id="masklayer"></div>${toothBoxes()}</div>`;
-    _applyZoom(); return;   // keep current zoom/pan across mode switches
-  }
   const v = D.views;
-  const src = {overview:v.overview, bbox:v.bbox, mask:v.mask, hybrid:v.hybrid, hide:v.raw}[m];
-  const title = {overview:"2 · AI Segmentation Result", bbox:"2 · BBox arm", mask:"2 · Mask arm",
-                 hybrid:"2 · Hybrid arm", hide:"2 · Original OPG"}[m];
-  $("#vtitle").textContent = title;
-  $("#hint").textContent = (m==="hide" ? "Overlay hidden." : "Rendering all lesions.") +
-    " Scroll = zoom, drag = pan.";
-  $("#stage").innerHTML = `<div id="zoomwrap"><img class="base" src="${src}"></div>`;
-  _applyZoom();   // keep current zoom/pan across mode switches
+  // "All findings" uses the box + outline rendering and adds readable labels on top
+  const src = {overview:v.hybrid, tooth:v.raw, bbox:v.bbox, mask:v.mask, hybrid:v.hybrid, hide:v.raw}[m];
+  const layer = m==="tooth" ? `<div id="masklayer">${_selOverlay?`<img class="mask" src="${_selOverlay}" alt="">`:""}</div>${healthyBoxes()}${findingBoxes(false)}`
+              : m==="hide" ? "" : findingBoxes(m==="overview");
+  $("#stage").innerHTML = `<div id="zoomwrap"><img class="base" src="${src}" alt="Panoramic radiograph">${layer}</div>`;
+  markSelection();
+  _applyZoom();   // keep the current zoom and position when the view changes
 }
-function toothBoxes(){
+function boxStyle(b){
   const pct = (val,t)=>(val/t*100)+"%";
-  return (D.teeth||[]).map(t=>{
-    const [x0,y0,x1,y1]=t.box, col = t.has_disease?BORDER[t.disease]||"#22c55e":"#999";
-    const style=`left:${pct(x0,D.width)};top:${pct(y0,D.height)};width:${pct(x1-x0,D.width)};height:${pct(y1-y0,D.height)};`;
-    const onclick = t.has_disease?`clickDisease(${t.det_idx})`:`clickHealthy('${t.fdi}')`;
-    const tag = `<span class="tag" style="background:${col};color:#000">${t.has_disease?t.disease:'FDI '+t.fdi}</span>`;
-    return `<div class="tbox ${t.has_disease?'dz':''}" data-det="${t.det_idx??''}" style="${style}" onclick="${onclick}">${tag}</div>`;
-  }).join("");
+  return `left:${pct(b[0],D.width)};top:${pct(b[1],D.height)};width:${pct(b[2]-b[0],D.width)};height:${pct(b[3]-b[1],D.height)};`;
+}
+// every finding is clickable on the radiograph; `pin` keeps its label visible
+function findingBoxes(pin){
+  return (D.findings||[]).map(f=>
+    `<div class="tbox${pin?" pin":""}" data-det="${f.idx}" data-fdi="${esc(f.fdi||"")}" style="${boxStyle(f.bbox)}--c:${colour(f.disease)}" onclick="clickDisease(${f.idx})"><span class="tag"><i></i>${f.fdi?esc(f.fdi)+" · ":""}${esc(label(f.disease))}</span></div>`).join("");
+}
+function healthyBoxes(){
+  return (D.teeth||[]).filter(t=>!t.has_disease).map(t=>
+    `<div class="tbox" data-det="" data-fdi="${esc(t.fdi)}" style="${boxStyle(t.box)}" onclick="clickHealthy('${esc(t.fdi)}')"><span class="tag">${esc(t.fdi)} · No finding</span></div>`).join("");
+}
+function toggleMarking(force){
+  const st = $("#stage"); if(MODE!=="tooth") return;
+  const hide = force===undefined ? !st.classList.contains("nomark") : force;
+  st.classList.toggle("nomark", hide);
+  $("#markbtn").classList.toggle("on", hide);
 }
 
 /* ---------- pan/zoom ---------- */
-let _zs=1,_ztx=0,_zty=0,_suppressClick=false;
+let _zs=1,_ztx=0,_zty=0,_zw=0,_suppressClick=false;   // _zw = stage width the offsets were set for
 function _applyZoom(){
   const w=$("#zoomwrap"); if(!w) return;
   const st=$("#stage"),W=st.clientWidth,H=st.clientHeight;
+  if(W>0) _zw=W;
   _ztx=Math.max(Math.min(0,W-W*_zs),Math.min(0,_ztx));
   _zty=Math.max(Math.min(0,H-H*_zs),Math.min(0,_zty));
   w.style.transform=`translate(${_ztx}px,${_zty}px) scale(${_zs})`;
+  w.style.setProperty('--z', _zs);   // keeps box strokes and labels the same size at any zoom
+  $("#zlevel").textContent = Math.round(_zs*100)+"%";
+}
+// The offsets are in stage pixels. When the stage changes width (window resized, layout breakpoint),
+// scale them with it so the same part of the radiograph stays in view.
+function _onStageResize(){
+  const W=$("#stage").clientWidth;
+  if($("#zoomwrap") && _zw>0 && W>0 && W!==_zw){ _ztx*=W/_zw; _zty*=W/_zw; }
+  _applyZoom();
 }
 function resetZoom(){_zs=1;_ztx=0;_zty=0;_applyZoom();}
 function _zoomAt(cx,cy,f){
@@ -403,19 +579,20 @@ function _zoomAt(cx,cy,f){
 }
 function zoomBy(f){const st=$("#stage");_zoomAt(st.clientWidth/2,st.clientHeight/2,f);}
 function toggleFull(){ $("#stagewrap").classList.toggle("full"); setTimeout(resetZoom,30); }   // refit to new size
-// auto-zoom/pan so a lesion bbox (image px) is framed and centred
+// zoom and centre on one finding (box in image pixels)
 function zoomToBox(box){
   const st=$("#stage"); if(!$("#zoomwrap")||!box||!D) return;
-  const W=st.clientWidth, H=st.clientHeight, ds=W/D.width;
+  const W=st.clientWidth, ds=W/D.width;
   const [x0,y0,x1,y1]=box, bw=(x1-x0)*ds, bh=(y1-y0)*ds;
   const bx=((x0+x1)/2)*ds, by=((y0+y1)/2)*ds;
-  const Z=Math.max(1.8, Math.min(6, (W*0.5)/Math.max(bw,bh,1)));
-  _zs=Z; _ztx=W/2-bx*Z; _zty=H/2-by*Z; _applyZoom();
+  const Z=Math.max(1.8, Math.min(6, (W*0.36)/Math.max(bw,bh,1)));   // leaves the neighbouring teeth in view
+  _zs=Z; _ztx=W/2-bx*Z; _zty=st.clientHeight/2-by*Z; _applyZoom();
 }
 function initZoom(){
   const st=$("#stage");
+  if(window.ResizeObserver) new ResizeObserver(_onStageResize).observe(st);
   st.addEventListener("contextmenu",e=>e.preventDefault());   // allow right-drag pan
-  st.addEventListener("dragstart",e=>e.preventDefault());     // block native image ghost-drag (the "grab" + blue selection)
+  st.addEventListener("dragstart",e=>e.preventDefault());     // block the native image ghost-drag
   st.addEventListener("wheel",e=>{
     if(!$("#zoomwrap"))return; e.preventDefault();
     const r=st.getBoundingClientRect(); _zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.15:0.87);
@@ -458,129 +635,262 @@ function initZoom(){
   st.addEventListener("pointercancel",up);
 
   document.addEventListener("keydown",e=>{
-    if(e.key==="Escape" && $("#stagewrap").classList.contains("full")){ $("#stagewrap").classList.remove("full"); setTimeout(resetZoom,30); }
+    if(e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
+    if(e.metaKey||e.ctrlKey||e.altKey) return;
+    if(e.key==="Escape" && $("#stagewrap").classList.contains("full")){ $("#stagewrap").classList.remove("full"); setTimeout(resetZoom,30); return; }
+    if(!D) return;
+    if((e.key==="ArrowRight"||e.key==="ArrowLeft") && _sel && _sel.det!=null){ e.preventDefault(); stepFinding(e.key==="ArrowRight"?1:-1); }
+    if(e.key==="m"||e.key==="M") toggleMarking();
   });
 }
 
-/* ---------- tooth detail ---------- */
+/* ---------- tooth report ---------- */
 function closeDetail(){
+  _selTok++; _sel = null; _det = null; _selOverlay = null;
   $("#dclose").style.display="none";
-  $("#detailbody").innerHTML = `<div class="empty">Click a tooth on the image or the numbering to see segmentation detail.</div>`;
-  document.querySelectorAll(".tbox,.tnum").forEach(b=>b.classList.remove("sel"));
+  $("#detailbody").innerHTML = GUIDE;
+  const ml=$("#masklayer"); if(ml) ml.innerHTML="";
+  markSelection();
+}
+function reportHead(fdi, title, col){
+  const nm = toothName(fdi);
+  return `<div class="dhead"><div class="dnum" style="--c:${col}">${esc(fdi||"?")}</div>
+    <div style="min-width:0"><div class="dtitle">${title}</div>
+    <div class="dsub">Tooth ${esc(fdi||"?")}${nm?" · "+nm:""}</div></div></div>`;
 }
 function clickHealthy(fdi){
-  if(_suppressClick) return;
-  selectChips(fdi, null);
-  $("#dclose").style.display="inline";
-  $("#detailbody").innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-    <b>Tooth ${fdi} (FDI ${fdi})</b><span class="badge" style="background:#e8f5e9;color:#16a34a">Healthy</span></div>
-    <p class="sub">No pathology detected on this tooth — no mask.</p>`;
+  if(_suppressClick || !D) return;
+  _selTok++; _sel = {det:null, fdi:String(fdi)}; _det = null; _selOverlay = null;
+  const ml=$("#masklayer"); if(ml) ml.innerHTML="";
+  markSelection();
+  $("#dclose").style.display="inline-flex";
+  $("#detailbody").innerHTML = reportHead(fdi, "No finding", "var(--c-none)") +
+    `<p class="sub" style="margin:12px 0 0">The AI did not mark this tooth. This does not rule out disease: the system misses some findings, especially early caries.</p>`;
+}
+function segmentError(m){
+  return /expired/i.test(String(m)) ? "This analysis has expired. Please load the radiograph again."
+                                    : "The report for this tooth could not be opened. Please try again.";
 }
 async function clickDisease(detIdx){
-  if(_suppressClick) return;
-  if(MODE!=="tooth") setMode("tooth");
-  document.querySelectorAll(".tbox").forEach(b=>b.classList.toggle("sel", b.dataset.det==detIdx));
-  $("#dclose").style.display="inline";
-  $("#detailbody").innerHTML = `<p class="sub">Running SAM segmentation…</p>`;
+  if(_suppressClick || !D) return;
+  const f = (D.findings||[]).find(x=>x.idx===detIdx); if(!f) return;
+  const tok = ++_selTok, aid = D.id;
+  _sel = {det:detIdx, fdi:f.fdi}; _det = null; _selOverlay = null;
+  if(MODE!=="tooth") setMode("tooth"); else { const ml=$("#masklayer"); if(ml) ml.innerHTML=""; markSelection(); }
+  toggleMarking(false);
+  $("#dclose").style.display="inline-flex";
+  $("#detailbody").innerHTML = reportHead(f.fdi, "Possible "+esc(label(f.disease).toLowerCase()), colour(f.disease)) +
+    `<p class="sub" style="margin:12px 0 0">Outlining the tooth…</p><div class="skeleton"></div><div class="skeleton" style="width:70%"></div>`;
+  const fail = m => { $("#detailbody").innerHTML = reportHead(f.fdi, "Possible "+esc(label(f.disease).toLowerCase()), colour(f.disease)) +
+    `<div class="msg" style="margin-top:12px">${icon("alert")}<span>${esc(m)}</span></div>`; };
   try{
     const r = await fetch(API+"/api/segment",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({id:D.id, idx:detIdx})});
+      body:JSON.stringify({id:aid, idx:detIdx})});
     const d = await r.json();
-    if(d.error){ $("#detailbody").innerHTML=`<p class="sub">⚠️ ${d.error}</p>`; return; }
-    selectChips(d.fdi, detIdx);
-    const ml=$("#masklayer"); if(ml) ml.innerHTML = `<img class="mask" src="${d.overlay}">`;
+    if(tok!==_selTok) return;                 // another tooth was selected meanwhile
+    if(!r.ok || d.error){ fail(segmentError(d.error)); return; }
+    d.idx = detIdx;
+    _selOverlay = d.overlay;
+    const ml=$("#masklayer"); if(ml) ml.innerHTML = `<img class="mask" src="${d.overlay}" alt="">`;
+    _detTab = "ai";
     renderDetail(d);
-    zoomToBox(d.box);   // auto-zoom the canvas to this lesion
-  }catch(e){ $("#detailbody").innerHTML=`<p class="sub">⚠️ ${e} — server still loading? try again.</p>`; }
+    runExplain();          // the written note starts immediately; it is cached, so re-opening is instant
+    zoomToBox(d.box);
+  }catch(e){ if(tok===_selTok) fail("The server could not be reached. It may still be starting, so please try again in a moment."); }
 }
-function selectChips(fdi, detIdx){
-  document.querySelectorAll(".tnum").forEach(b=>b.classList.toggle("sel", b.dataset.fdi==fdi));
-  if(detIdx!=null) document.querySelectorAll(".tbox").forEach(b=>b.classList.toggle("sel", b.dataset.det==detIdx));
+function stepFinding(dir){
+  const F = ordered(); if(!F.length || !_sel || _sel.det==null) return;
+  const i = F.findIndex(f=>f.idx===_sel.det);
+  clickDisease(F[(i+dir+F.length)%F.length].idx);
 }
 
-let _detTab = "overview", _det = null;
-function confLabel(c){ return c>=0.7?"High":c>=0.4?"Medium":"Low"; }
+let _detTab = "ai", _det = null;
+
+// detector score of each condition at this tooth (uncalibrated; not probabilities, do not sum to 100)
+function scoreBars(d){
+  const cs = d.class_scores || {}; const names = Object.keys(cs);
+  if(!names.length) return "";
+  const rows = names.sort((a,b)=>cs[b]-cs[a]).map((n,i)=>{
+    const pct = Math.round(cs[n]*100);
+    return `<div class="score${i===0?" top":""}"><span>${esc(label(n))}</span>
+      <span class="bar"><i style="width:${Math.max(pct,1)}%;background:${colour(n)}"></i></span><b>${pct}%</b></div>`;
+  }).join("");
+  return `<div class="scores"><h4>AI score for each condition at this tooth</h4>${rows}
+    <p class="sub" style="margin:6px 0 0">Scores from the detector. They are not probabilities and do not add up to 100%.</p></div>`;
+}
 function renderDetail(d){
   _det = d;
-  const col = BORDER[d.disease]||"#22c55e";
+  const F = ordered(), pos = F.findIndex(f=>f.idx===d.idx)+1;
+  const review = d.conf<REVIEW_TAU ? `<div class="review">${icon("alert")}<span>Low certainty. Please check this tooth yourself before relying on it.</span></div>` : "";
+  const nav = F.length>1 ? `<span class="dnav">
+      <button class="iconbtn" onclick="stepFinding(-1)" title="Previous finding (←)" aria-label="Previous finding">${icon("left")}</button>
+      <span>Finding ${pos} of ${F.length}</span>
+      <button class="iconbtn" onclick="stepFinding(1)" title="Next finding (→)" aria-label="Next finding">${icon("right")}</button></span>` : "";
   $("#detailbody").innerHTML = `
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-      <b>Tooth ${d.fdi||"?"} (FDI ${d.fdi||"?"})</b>
-      <span class="badge" style="background:${col}22;color:${col}">${d.disease}</span>
+    ${reportHead(d.fdi, "Possible "+esc(label(d.disease).toLowerCase()), colour(d.disease))}
+    <div class="drow">${certBadge(d.conf)}${nav}</div>
+    ${review}
+    <div class="tabs" id="tabs" role="tablist">
+      <button class="tab" role="tab" data-t="ai" onclick="detTab('ai')">AI analysis</button>
+      <button class="tab" role="tab" data-t="overview" onclick="detTab('overview')">Summary</button>
+      <button class="tab" role="tab" data-t="rec" onclick="detTab('rec')">Next step</button>
+      <button class="tab" role="tab" data-t="ref" onclick="detTab('ref')">Sources</button>
     </div>
-    <div class="mgrid">
-      <div class="mcell"><small>tooth (FDI)</small><b>${d.fdi||"?"}</b></div>
-      <div class="mcell"><small>detector conf</small><b>${d.conf}</b></div>
-      <div class="mcell"><small>mask area (px)</small><b>${(d.mask_area_px||0).toLocaleString()}</b></div>
-      <div class="mcell"><small>SAM score</small><b>${d.sam_score}</b></div>
-    </div>
-    <div class="tabs" id="tabs">
-      <div class="tab" data-t="overview" onclick="detTab('overview')">Overview</div>
-      <div class="tab" data-t="ai" onclick="detTab('ai')">AI Explanation</div>
-      <div class="tab" data-t="rec" onclick="detTab('rec')">Recommendation</div>
-      <div class="tab" data-t="ref" onclick="detTab('ref')">References</div>
-    </div>
-    <div class="tabbody" id="tabbody"></div>`;
+    <div class="tabbody" id="tabbody"></div>
+    <details class="tech"><summary>Technical details</summary>
+      <div class="mgrid">
+        <div class="mcell"><small>FDI tooth number</small><b>${esc(d.fdi||"?")}</b></div>
+        <div class="mcell"><small>Detector score (0–1)</small><b>${esc(d.conf)}</b></div>
+        <div class="mcell"><small>Outline area (pixels)</small><b>${(d.mask_area_px||0).toLocaleString()}</b></div>
+        <div class="mcell"><small>Outline quality score</small><b>${esc(d.sam_score)}</b></div>
+      </div>
+      <p class="sub">Detection: YOLOv8 · outline: SAM ViT-H with adapter · explanation: Claude Sonnet 5.5 with guideline retrieval.</p>
+    </details>`;
   detTab(_detTab);
 }
+
+/* ---------- AI explanation (Claude Sonnet 5.5 + guideline retrieval; same path as the thesis experiment)
+   state per (analysis id, finding idx, view): undefined = not asked · "loading" · result object ---------- */
+const _exp = {};
+let _arm = "bbox";
+const ARM_LABEL = {bbox:"Area around tooth", mask:"Tooth only", hybrid:"Tooth highlighted"};
+function expKey(){ return D && _det ? `${D.id}_${_det.idx}_${_arm}` : null; }
+async function runExplain(){
+  const k = expKey(); if(!k || _exp[k]==="loading") return;
+  _exp[k] = "loading"; detTab(_detTab);
+  try{
+    const r = await fetch(API+"/api/explain",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id:D.id, idx:_det.idx, arm:_arm})});
+    _exp[k] = await r.json();
+  }catch(e){ _exp[k] = {error:"Could not reach the server. Please try again in a moment.", tech:String(e)}; }
+  if(expKey()===k) detTab(_detTab);
+}
+function retryExplain(){ const k = expKey(); if(k){ delete _exp[k]; runExplain(); } }
+function setArm(a){ _arm = a; detTab(_detTab); if(_exp[expKey()]===undefined) runExplain(); }
+function friendlyError(e){
+  const t = String(e.error||"");
+  if(/API key/i.test(t)) return "Written explanations are not switched on for this system.";
+  if(/expired/i.test(t)) return "This analysis has expired. Please load the radiograph again.";
+  return "The explanation could not be generated. Please try again.";
+}
+function plain(t){ return String(t??"").replace(/the Stage-1 /gi,"the detector's ").replace(/Stage-1 /gi,"detector ").replace(/\bproposal\b/gi,"suggestion").replace(/\breferent\b/gi,"highlighted area"); }
+function certWord(x){ const v=Number(x); if(!isFinite(v)) return ""; return v>=0.7?"high":v>=0.4?"medium":"low"; }
+function sourceOf(e){ const m={}; (e.retrieved||[]).forEach(c=>{ m[c.id]=c.source; }); return id=>m[id]||id; }
+function aiBlock(){
+  const k = expKey(), e = _exp[k];
+  const arms = ["bbox","mask","hybrid"].map(a=>
+    `<button class="${a===_arm?"on":""}" onclick="setArm('${a}')">${ARM_LABEL[a]}</button>`).join("");
+  let body;
+  if(e===undefined){
+    body = `<p class="sub">The AI looks at this tooth (${ARM_LABEL[_arm].toLowerCase()}) and checks it against dental guidelines. This takes about 10 seconds.</p>
+            <button class="btn" onclick="runExplain()">Write an explanation</button>`;
+  } else if(e==="loading"){
+    body = `<p class="sub" style="margin:12px 0 4px">The AI is reading this tooth (about 10 seconds)…</p>
+            <div class="skeleton"></div><div class="skeleton" style="width:85%"></div><div class="skeleton" style="width:60%"></div>`;
+  } else if(e.error && !e.findings_json){
+    const off = /API key/i.test(String(e.error));
+    body = `<div class="msg" style="margin-top:12px">${icon(off?"info":"alert")}<span>${esc(friendlyError(e))}${off?" The finding, its outline and the suggested steps are still available.":""}</span></div>
+            ${off?"":`<button class="btn" onclick="retryExplain()">Try again</button>`}
+            <p class="sub" style="margin:12px 0 0">Error message: ${esc(e.error)} ${esc(e.tech||"")}</p>`;
+  } else {
+    const src = sourceOf(e);
+    const fs = (e.findings_json && e.findings_json.findings) || [];
+    const items = fs.map(f=>{
+      const fld = String(f.field).toLowerCase();
+      const declined = fld==="insufficient_evidence", rec = fld==="recommendation";
+      const head = declined ? `${icon("alert")}Not confirmed from the image` : rec ? "Suggested next step" : "What the AI sees";
+      const cw = certWord(f.confidence);
+      const cites = [...new Set((f.citations||[]).map(src))];
+      const ev = (f.evidence||[]).filter(x=>String(x).trim());
+      return `<article class="fnd${declined?" declined":rec?" rec":""}">
+        <div class="fhead"><b>${head}</b>${cw&&!declined?`<span class="stc">Statement certainty: <b>${cw}</b></span>`:""}</div>
+        <p>${esc(plain(f.value))}</p>
+        ${ev.length?`<span class="flabel">Seen on the radiograph</span><ul>${ev.map(x=>`<li>${esc(plain(x))}</li>`).join("")}</ul>`:""}
+        ${cites.length?`<span class="flabel">Based on</span><div class="chips">${cites.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div>`:""}
+      </article>`;}).join("") || `<div class="msg">${icon("alert")}<span>The AI did not return a usable answer. Please try again.</span></div><button class="btn" onclick="retryExplain()">Try again</button>`;
+    body = `${e.artifact?`<figure class="expfig"><img src="${e.artifact}" alt="The image the AI looked at"><figcaption>The image the AI was given for this tooth.</figcaption></figure>`:""}
+            ${items}<p class="byline">Written by AI (Claude Sonnet 5.5) for review by a clinician. Not a diagnosis.</p>`;
+  }
+  return `<span class="flabel" style="margin-top:0">View shown to the AI</span><div class="seg full">${arms}</div>${body}`;
+}
+/* Next step = fixed checklist per condition. Every line is checked against the source it cites
+   (AAE 2013 "Endodontic Diagnosis"; ICCMS 2014 guide; NICE TA1 2000) — see
+   Final Paper/FINAL_PAPER_THESIS/04_Hasil_dan_Angka/AUDIT_KNOWLEDGE_BASE.md. */
+const NEXT = {
+  "Caries": [["Check the surface in the mouth. How deep the dark area reaches on an X-ray does not always tell whether the surface has a cavity.","ICCMS 2014"],
+             ["If confirmed, care follows the stage: initial lesions are usually managed without drilling (for example fluoride or sealant); moderate and extensive lesions usually need tooth-preserving restorative care.","ICCMS 2014"]],
+  "Deep Caries": [["Test whether the pulp is still vital (cold test, electric pulp test) and ask about lingering or spontaneous pain.","AAE 2013"],
+                  ["If the pulp is vital and could be exposed, remove the decay step-wise or partially. If the pulp is irreversibly inflamed or dead, root canal treatment is indicated.","ICCMS 2014 · AAE 2013"]],
+  "Periapical Lesion": [["Test the pulp (cold, electric) and check pain to biting, percussion and palpation. A dark area at the root tip of a tooth that does not respond points to pulp necrosis with apical periodontitis.","AAE 2013"],
+                        ["In that case root canal treatment is indicated.","AAE 2013"]],
+  "Impacted": [["Check for disease linked to the tooth: decay that cannot be restored, pulp or root-tip disease, infection such as pericoronitis, or a cyst.","NICE 2000"],
+               ["Removing an impacted wisdom tooth that shows no disease is not recommended; surgical removal is for teeth with such disease.","NICE 2000"]],
+};
+function recBlock(){
+  const d = _det, e = _exp[expKey()];
+  const steps = [];
+  if(d.conf < REVIEW_TAU) steps.push(["The AI is not sure about this finding. First check on the X-ray and in the mouth that something is really there.", null]);
+  steps.push([`Examine tooth ${d.fdi||"?"} in the mouth. A panoramic X-ray is a flat picture with overlapping teeth, so confirm what you see and take a periapical or bitewing X-ray if needed.`,"clinical radiology standard"]);
+  (NEXT[d.disease]||[]).forEach(x=>steps.push(x));
+  let html = `<h4>Suggested steps</h4><ol class="nsteps">${steps.map(([t,src])=>
+      `<li><p>${esc(t)}</p>${src?`<span class="chip">${esc(src)}</span>`:""}</li>`).join("")}</ol>`;
+  if(e && e!=="loading" && e.findings_json){
+    const recs = (e.findings_json.findings||[]).filter(f=>String(f.field).toLowerCase()==="recommendation");
+    if(recs.length) html += `<h4>The AI's suggestion for this tooth</h4>` + recs.map(f=>`<p>${esc(plain(f.value))}</p>`).join("");
+  }
+  return html + `<p class="sub">General guidance from dental guidelines. It is not a treatment plan; the decision is yours.</p>`;
+}
+function refBlock(){
+  const e = _exp[expKey()];
+  if(!e || e==="loading" || !e.retrieved) return `<h4>Sources</h4><p class="sub">The guidelines the AI used appear when the analysis has finished.</p>`;
+  const uniq = [...new Set(e.retrieved.map(c=>c.source))];
+  return `<h4>Sources</h4><p class="sub">Guidelines the AI was given for this tooth:</p><ol>${uniq.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`;
+}
 function detTab(t){
+  if(!_det || !$("#tabbody")) return;
   _detTab = t;
-  document.querySelectorAll("#tabs .tab").forEach(x=>x.classList.toggle("on", x.dataset.t===t));
-  const d = _det, col = BORDER[d.disease]||"#22c55e";
-  const mock = `<span class="mock">MOCKUP · LLM not active yet</span>`;
-  const cards = `<div class="scards">
-    <div class="sc"><small>● Status</small><b style="color:${col}">${d.disease}</b><span class="sct">detected</span></div>
-    <div class="sc"><small>◆ Confidence</small><b>${Math.round(d.conf*100)}%</b><span class="sct">${confLabel(d.conf)}</span></div>
-    <div class="sc"><small>▲ Severity</small><b>—</b><span class="sct">mockup</span></div>
-  </div>`;
-  const temuan = `<h4>Radiographic Findings</h4><p>The metrics above (FDI, detector confidence, mask area, SAM score) come from the <b>real</b> Stage 1 (YOLOv8) + Stage 2 (SAM + adapter) pipeline — not a mockup.</p>`;
-  const ai  = `<h4>AI Interpretation (LLM + RAG) ${mock}</h4><p>The GPT-4o + RAG textual explanation will appear here once Stage 3 is enabled.</p>`;
-  const rec = `<h4>Brief Recommendation ${mock}</h4><p>Clinical follow-up suggestions (e.g. bitewing examination, restoration) will be generated by Stage 3.</p>`;
-  const ref = `<h4>Reference Sources (RAG) ${mock}</h4><ol><li>ADA Caries Classification System</li><li>ICCMS / ICDAS Guidelines</li><li>AAE Endodontic Diagnosis</li></ol>`;
-  const body = {
-    overview: cards + temuan + ai + rec + ref,
-    ai, rec, ref,
-  }[t];
-  $("#tabbody").innerHTML = body;
+  document.querySelectorAll("#tabs .tab").forEach(x=>{ const on = x.dataset.t===t; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); });
+  const d = _det;
+  const note = `<p>The AI marked tooth ${esc(d.fdi||"?")} as a possible <b>${esc(label(d.disease).toLowerCase())}</b> and outlined the tooth on the radiograph. See <b>AI analysis</b> for a short written note on what is visible.</p>
+    <p class="sub">The AI detects about two in three diseased teeth in testing and misses more early caries. Always review the whole radiograph yourself.</p>`;
+  $("#tabbody").innerHTML = { overview: scoreBars(d) + note, ai: aiBlock(), rec: recBlock(), ref: refBlock() }[t];
 }
 
-function toggleSidebar(){ document.querySelector(".layout").classList.toggle("collapsed"); }
-
-function exportReport(){
-  if(!D){ alert("No analysis result yet."); return; }
-  alert("Export report: mockup feature (Stage 3 / PDF report not enabled yet).");
-}
-
-/* ---------- loader (fast, for SageMaker) ---------- */
+/* ---------- loader (the steps are indicative; the server reports only when it has finished) ---------- */
 const STEPS = [
-  ["read","Reading panoramic image",250],
-  ["det","Lesion detection · YOLOv8",700],
-  ["enum","Tooth numbering (FDI) · YOLOv8",400],
-  ["seg","Mask segmentation · SAM + adapter",800],
-  ["compose","Composing overview",300],
+  ["read","Opening the image",250],
+  ["det","Looking for diseased teeth",700],
+  ["enum","Numbering the teeth",400],
+  ["seg","Outlining each finding",800],
+  ["compose","Preparing the view",300],
 ];
-let _stepTimer=null,_loaderDone=false,_curStep=0;
+let _stepTimer=null,_loaderDone=false,_curStep=0,_loaderRun=0;
 function _setStep(i,s){ const el=document.getElementById("st-"+STEPS[i][0]); if(el) el.className="step "+s; }
 function _tick(){
   if(_curStep < STEPS.length-1){
     _setStep(_curStep,"done"); _curStep++; _setStep(_curStep,"active");
     _stepTimer=setTimeout(_tick, STEPS[_curStep][2]);
-  } else if(_loaderDone){
-    STEPS.forEach((s,i)=>_setStep(i,"done"));
-    setTimeout(()=>$("#loader").classList.remove("show"),300);
   } else { _stepTimer=setTimeout(_tick,250); }
 }
 function showLoader(){
-  clearTimeout(_stepTimer); _loaderDone=false; _curStep=0;
+  clearTimeout(_stepTimer); _loaderDone=false; _curStep=0; _loaderRun++;
   $("#steps").innerHTML = STEPS.map(s=>`<li id="st-${s[0]}" class="step"><span class="ic"></span><span>${s[1]}</span></li>`).join("");
-  $("#loaderNote").textContent = "First load takes a moment. Please don't re-upload.";
+  $("#loaderNote").className = "";
+  $("#loaderNote").textContent = "The first radiograph takes longer while the system starts. Please do not upload it again.";
   $("#loader").classList.add("show"); _setStep(0,"active");
   _stepTimer=setTimeout(_tick, STEPS[0][2]);
 }
-function finishLoader(){ _loaderDone=true; }
+// the result is in: tick every step and close at once, instead of playing the remaining steps out
+function finishLoader(){
+  const run = _loaderRun;
+  clearTimeout(_stepTimer); _loaderDone=true;
+  STEPS.forEach((s,i)=>_setStep(i,"done"));
+  setTimeout(()=>{ if(run===_loaderRun) $("#loader").classList.remove("show"); }, 250);
+}
 function errorLoader(msg){
   clearTimeout(_stepTimer); _loaderDone=true;
-  $("#loaderNote").innerHTML = `<span style="color:#c0392b">⚠️ ${msg}</span>
+  $("#loaderNote").className = "err";
+  $("#loaderNote").innerHTML = `<span>${esc(msg)}</span>
     <button class="btn ghost" onclick="document.getElementById('loader').classList.remove('show')">Close</button>`;
 }
 

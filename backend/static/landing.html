@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>OPG-Live · Panoramic radiograph review</title>
+<meta name="description" content="Research prototype that marks, numbers and outlines diseased teeth on panoramic dental radiographs and drafts a guideline-referenced note for clinician review.">
+<style>
+/* same tokens as the review screen (static/index.html) */
+:root{
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:72px;
+  --r-sm:6px;--r:8px;--r-lg:12px;--r-pill:999px;
+  --bg:#edf0f3;--surface:#ffffff;--surface-2:#f5f7f9;--line:#dde2e7;--line-2:#c5ccd4;
+  --ink:#17212c;--ink-2:#3d4957;--muted:#637080;--focus:#3b5bdb;
+  --warn-ink:#8a4b0b;--warn-soft:#fff8e6;--warn-line:#f1d48a;--ok-ink:#17633a;--ok-soft:#edf8f1;--ok-line:#bfe3cd;
+  --c-impacted:#2a78d6;--c-caries:#f08c00;--c-periapical:#1baf7a;--c-deep:#c8312b;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+  --wrap:1180px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--font);background:var(--surface);color:var(--ink);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--r-sm)}
+img{max-width:100%;height:auto;display:block}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 var(--s5)}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* ===== Navigation ===== */
+.nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(8px);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:var(--s5);height:60px}
+.brand{display:flex;align-items:center;gap:var(--s2);font-weight:700;font-size:17px;letter-spacing:-.01em;text-decoration:none}
+.brand svg{width:24px;height:24px}
+.links{display:flex;gap:var(--s5);margin-left:var(--s3)}
+.links a{text-decoration:none;color:var(--ink-2);font-size:14px;font-weight:500}
+.links a:hover{color:var(--ink)}
+.navright{margin-left:auto;display:flex;align-items:center;gap:var(--s4)}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--line-2)}
+.status.on i{background:#1f9d55;box-shadow:0 0 0 3px rgba(31,157,85,.15)}
+.status.off i{background:#c0392b}
+
+/* ===== Buttons ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:44px;padding:0 20px;border-radius:var(--r);font-weight:600;font-size:15px;text-decoration:none;border:1px solid var(--ink);background:var(--ink);color:#fff;white-space:nowrap}
+.btn:hover{background:#0c141c}
+.btn.sm{min-height:36px;padding:0 14px;font-size:14px}
+.btn.ghost{background:var(--surface);color:var(--ink);border-color:var(--line-2)}
+.btn.ghost:hover{background:var(--surface-2)}
+
+/* ===== Hero ===== */
+.hero{background:linear-gradient(180deg,var(--surface) 0%,var(--bg) 100%);border-bottom:1px solid var(--line)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--s7);align-items:center;padding-top:var(--s8);padding-bottom:var(--s8)}
+.eyebrow{display:inline-flex;align-items:center;gap:var(--s2);font-size:12.5px;font-weight:600;color:var(--ink-2);border:1px solid var(--line-2);background:var(--surface);border-radius:var(--r-pill);padding:4px 12px 4px 10px}
+.eyebrow svg.i{width:15px;height:15px}
+h1{font-size:44px;line-height:1.12;letter-spacing:-.025em;margin:var(--s4) 0 var(--s4);font-weight:750}
+.lead{font-size:18px;color:var(--ink-2);margin:0 0 var(--s5);max-width:34em}
+.ctas{display:flex;gap:var(--s3);flex-wrap:wrap}
+.fine{font-size:13px;color:var(--muted);margin:var(--s4) 0 0;max-width:36em;line-height:1.5}
+.conds{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s4);margin-top:var(--s5);font-size:13.5px;color:var(--ink-2)}
+.conds span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.shot{border:1px solid var(--line-2);border-radius:var(--r-lg);background:var(--surface);box-shadow:0 24px 60px rgba(13,19,26,.14),0 2px 6px rgba(13,19,26,.06);overflow:hidden}
+.shot .bar{display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.shot .bar i{width:9px;height:9px;border-radius:50%;background:var(--line-2)}
+.shot .bar span{margin-left:10px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+figure{margin:0}
+figcaption{font-size:12.5px;color:var(--muted);margin-top:var(--s2)}
+
+/* ===== Sections ===== */
+section.block{padding:var(--s8) 0;border-bottom:1px solid var(--line)}
+section.block.alt{background:var(--surface-2)}
+.kicker{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 var(--s2)}
+h2{font-size:30px;line-height:1.2;letter-spacing:-.02em;margin:0 0 var(--s3);font-weight:700}
+.intro{color:var(--ink-2);max-width:40em;margin:0 0 var(--s6)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4)}
+.step{border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s5);background:var(--surface)}
+.step .n{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+.step h3{font-size:18px;margin:var(--s4) 0 var(--s2);letter-spacing:-.01em}
+.step p{margin:0;color:var(--ink-2);font-size:15px}
+.tag{display:inline-block;margin-top:var(--s4);font-size:12px;font-weight:600;color:var(--ink-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:2px 8px;background:var(--surface-2)}
+.split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--s7);align-items:center}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line);color:var(--ink-2);font-size:15px}
+.checks li:last-child{border-bottom:0}
+.checks svg.i{margin-top:3px;color:var(--ink)}
+.checks b{color:var(--ink);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;background:var(--surface)}
+.stat{padding:var(--s5)}
+.stat + .stat{border-left:1px solid var(--line)}
+.stat b{display:block;font-size:34px;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{display:block;font-size:14px;font-weight:600;margin-top:var(--s2)}
+.stat small{display:block;font-size:13px;color:var(--muted);margin-top:var(--s1);line-height:1.45}
+.note{font-size:13px;color:var(--muted);margin:var(--s3) 0 0}
+.limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+.limit{display:flex;gap:var(--s3);border:1px solid var(--warn-line);background:var(--warn-soft);border-radius:var(--r-lg);padding:var(--s4) var(--s5);color:var(--warn-ink);font-size:15px}
+.limit svg.i{margin-top:3px}
+.limit b{display:block;color:#6b3a07;margin-bottom:2px}
+.cta{padding:var(--s8) 0;background:var(--ink);color:#fff}
+.cta .wrap{display:flex;align-items:center;justify-content:space-between;gap:var(--s5);flex-wrap:wrap}
+.cta h2{color:#fff;margin:0}
+.cta p{margin:var(--s2) 0 0;color:#b9c3cd}
+.cta .btn{background:#fff;color:var(--ink);border-color:#fff}
+.cta .btn:hover{background:#e8edf2}
+footer{padding:var(--s6) 0;font-size:13px;color:var(--muted);background:var(--surface)}
+footer .wrap{display:flex;justify-content:space-between;gap:var(--s5);flex-wrap:wrap}
+footer p{margin:0}
+
+/* ===== Smaller screens ===== */
+@media(max-width:1000px){
+  .hero .wrap,.split{grid-template-columns:1fr;gap:var(--s6)}
+  .steps{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat:nth-child(3){border-left:0}
+  .stat:nth-child(n+3){border-top:1px solid var(--line)}
+  h1{font-size:38px}
+}
+@media(max-width:720px){
+  .wrap{padding:0 var(--s4)}
+  .links,.status{display:none}
+  h1{font-size:32px}.lead{font-size:16.5px}h2{font-size:25px}
+  .hero .wrap{padding-top:var(--s7);padding-bottom:var(--s7)}
+  section.block{padding:var(--s7) 0}
+  .limits,.stats{grid-template-columns:1fr}
+  .stat + .stat{border-left:0;border-top:1px solid var(--line)}
+  .cta{padding:var(--s7) 0}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.4M8 5.2v.1"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3 3 7-7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7L8 2.2ZM8 6.5v3M8 11.4v.1"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="OPG-Live home">
+      <svg viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5.5" fill="#17212c"/><path d="M5 14.5c0-4.600 2.600-7.500 6-7.500s6 2.900 6 7.500" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      OPG-Live
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#report">Tooth report</a>
+      <a href="#results">Results</a>
+      <a href="#limits">Limits</a>
+    </nav>
+    <div class="navright">
+      <span class="status" id="status" title="Analysis server"><i></i><span>Checking server…</span></span>
+      <a class="btn sm" href="/scan">Analyse a radiograph</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow"><svg class="i"><use href="#i-info"/></svg>Research prototype · decision support only</span>
+        <h1>Read a panoramic radiograph, tooth by tooth.</h1>
+        <p class="lead">OPG-Live marks possible disease on an OPG, gives each tooth its FDI number, outlines the affected tooth and drafts a short note with guideline sources. The clinician checks every finding.</p>
+        <div class="ctas">
+          <a class="btn" href="/scan">Analyse a radiograph <svg class="i"><use href="#i-arrow"/></svg></a>
+          <a class="btn ghost" href="#how">How it works</a>
+        </div>
+        <div class="conds" aria-label="Conditions the system marks">
+          <span><i class="dot" style="background:var(--c-caries)"></i>Caries</span>
+          <span><i class="dot" style="background:var(--c-deep)"></i>Deep caries</span>
+          <span><i class="dot" style="background:var(--c-periapical)"></i>Periapical lesion</span>
+          <span><i class="dot" style="background:var(--c-impacted)"></i>Impacted tooth</span>
+        </div>
+        <p class="fine">Use anonymised images only. When a written note is requested, a crop of the selected tooth is sent to the Anthropic API.</p>
+      </div>
+      <figure>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>localhost:8000/scan</span></div>
+          <img src="/static/assets/preview-overview.jpg" width="1680" height="1050" alt="The review screen: findings listed by tooth on the left, the labelled radiograph and tooth chart in the centre, and the tooth report panel on the right.">
+        </div>
+        <figcaption>The review screen after analysis. Example radiograph from the DENTEX validation release.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" id="how">
+    <div class="wrap">
+      <p class="kicker">How it works</p>
+      <h2>Three stages, each checked on its own</h2>
+      <p class="intro">Each stage hands the next one something a clinician can inspect: a box and a tooth number, then an outline, then a note that names its sources.</p>
+      <div class="steps">
+        <article class="step">
+          <div class="n">1</div>
+          <h3>Detect and number</h3>
+          <p>Two detectors find teeth with one of four conditions and give each tooth its FDI number. Low-scoring findings are flagged for review.</p>
+          <span class="tag">YOLOv8 · DENTEX</span>
+        </article>
+        <article class="step">
+          <div class="n">2</div>
+          <h3>Outline the tooth</h3>
+          <p>A segmentation model, adapted to the four disease classes, outlines the affected tooth inside the detected box.</p>
+          <span class="tag">SAM ViT-H + adapter</span>
+        </article>
+        <article class="step">
+          <div class="n">3</div>
+          <h3>Write a note with sources</h3>
+          <p>A vision-language model describes what it sees, with guideline text as reference. When the image does not support the finding, it says so.</p>
+          <span class="tag">Claude Sonnet 5.5 · AAE 2013 · ICCMS 2014</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block alt" id="report">
+    <div class="wrap split">
+      <figure>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i><span>Tooth report · tooth 26</span></div>
+          <img src="/static/assets/preview-report.jpg" width="1680" height="1050" loading="lazy" alt="A selected finding: the viewer zoomed to tooth 26 and the tooth report showing low certainty and the model's note.">
+        </div>
+        <figcaption>Tooth 26, possible caries, low certainty. The model did not confirm it from the image.</figcaption>
+      </figure>
+      <div>
+        <p class="kicker">The tooth report</p>
+        <h2>Every finding opens on its own report</h2>
+        <ul class="checks">
+          <li><svg class="i"><use href="#i-check"/></svg><span><b>Certainty in plain words.</b> High, medium or low, with a warning to check the tooth when it is low.</span></li>
+          <li><svg class="i"><use href="#i-check"/></svg><span><b>The image the model saw.</b> Shown next to the note, with a choice of box, tooth outline or both.</span></li>
+          <li><svg class="i"><use href="#i-check"/></svg><span><b>Next steps with sources.</b> A short checklist per condition, each line tied to the guideline it came from.</span></li>
+          <li><svg class="i"><use href="#i-check"/></svg><span><b>Room to disagree.</b> The model may decline to confirm a finding, and the report says so instead of hiding it.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="results">
+    <div class="wrap">
+      <p class="kicker">Measured results</p>
+      <h2>What the evaluation showed</h2>
+      <p class="intro">Scores from the thesis evaluation on the DENTEX validation split. They describe this prototype on this dataset, not clinical performance.</p>
+      <div class="stats">
+        <div class="stat"><b>0.942</b><span>Outline overlap (Dice)</span><small>0.780 for the same model without the adapter</small></div>
+        <div class="stat"><b>4.4 px</b><span>Boundary error (HD95)</span><small>14.2 px without the adapter</small></div>
+        <div class="stat"><b>0.64 s</b><span>Detection and outlining</span><small>per radiograph on one A10G GPU</small></div>
+        <div class="stat"><b>0.539</b><span>Detection (mAP50)</span><small>about one diseased tooth in three is missed</small></div>
+      </div>
+      <p class="note">Outline scores use the reference box as the prompt. With the detector's own boxes, Dice is 0.917.</p>
+    </div>
+  </section>
+
+  <section class="block alt" id="limits">
+    <div class="wrap">
+      <p class="kicker">Limits</p>
+      <h2>Read this before using it</h2>
+      <p class="intro">OPG-Live is a research prototype. It supports a clinician's reading and does not replace it.</p>
+      <div class="limits">
+        <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>Not a medical device</b>It does not make a diagnosis. Confirm every finding clinically.</span></div>
+        <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>One dataset, four conditions</b>Trained and tested on DENTEX panoramic radiographs only. Other machines and conditions were not tested.</span></div>
+        <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>"No finding" is not "healthy"</b>The detector misses some disease, more often early caries. Review the whole radiograph.</span></div>
+        <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>The note can be wrong</b>The written note is produced by AI. It can misdescribe the image or decline to answer.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <div class="wrap">
+      <div>
+        <h2>Review a radiograph</h2>
+        <p>Upload an anonymised panoramic radiograph (JPG or PNG). The first analysis takes longer while the models load.</p>
+      </div>
+      <a class="btn" href="/scan">Analyse a radiograph <svg class="i"><use href="#i-arrow"/></svg></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>OPG-Live · MSc in Artificial Intelligence thesis project, Asia Pacific University of Technology &amp; Innovation.</p>
+    <p>Example images: DENTEX (Hamamci et al., 2023), CC BY-NC-SA 4.0.</p>
+  </div>
+</footer>
+
+<script>
+// server status in the navigation bar; the page works the same without it
+(async () => {
+  const el = document.getElementById("status"), txt = el.querySelector("span");
+  try{
+    const r = await fetch("/api/health", {cache: "no-store"});
+    const d = await r.json();
+    el.classList.add("on");
+    txt.textContent = d.model_loaded ? "Server online · models ready" : "Server online";
+  }catch(e){
+    el.classList.add("off");
+    txt.textContent = "Server not reachable";
+  }
+})();
+</script>
+</body>
+</html>

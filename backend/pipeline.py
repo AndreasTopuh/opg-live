@@ -1,7 +1,8 @@
 """
 OPG-Live MVP pipeline: load the trained checkpoints and run an uploaded OPG
 through Stage 1 (YOLO disease + YOLO FDI) -> Stage 2 (SAM+adapter mask) ->
-Stage 3 (optional GPT-4o explanation per click).
+Stage 3 (optional Claude Sonnet 5.5 explanation per click, same prompt,
+retrieval and crop rendering as the thesis experiment).
 
 Designed to run on Colab (GPU + Drive checkpoints). Analysis results are cached
 in-memory by id so the click-to-explain endpoint reuses the computed masks.
@@ -20,11 +21,14 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # OPG-Live/
 for _d in ("stage1", "stage2", "stage3"):
     sys.path.insert(0, os.path.join(_ROOT, "scripts", _d))
 
-from fdi_assign import EnumFDI                                # stage1
-from make_artifacts import draw_bbox, draw_hybrid, draw_mask, load_sam  # stage3 helpers
+from fdi_assign import EnumFDI, correct_side                  # stage1
+from make_artifacts import iou_xyxy, load_sam, render_arms            # stage3 helpers
 from make_overview import COLORS                             # stage3 (per-class colours)
 
 CLASS_NAMES = {0: "Impacted", 1: "Caries", 2: "Periapical Lesion", 3: "Deep Caries"}
+ARM_MARGIN = 0.25   # crop margin, as make_artifacts.py --margin (thesis experiment)
+REVIEW_TAU = 0.45   # detector-confidence review threshold, as run_stage3.py --tau
+SCORE_FLOOR = 0.01  # low threshold used only to read every class's score at a tooth
 
 # in-memory cache of analyses: id -> {"img": bgr, "dets": [...]}
 _CACHE = {}
@@ -82,6 +86,10 @@ class OPGPipeline:
         self.predictor = load_sam(f"{ckpt}/sam_vit_h_4b8939.pth",
                                   f"{ckpt}/adapter_best.pth", device)
         self.drive = drive
+        # KB embeddings: <drive>/data/kb (Colab/Drive layout) or OPG-Live/data/kb (laptop)
+        self.kb_dir = self._first_existing(
+            f"{drive}/data/kb/kb_embeddings.npy", os.path.join(_ROOT, "data", "kb", "kb_embeddings.npy"))
+        self.kb_dir = os.path.dirname(self.kb_dir)
         self._retr = None
         self._client = None
         print(f"OPGPipeline ready on '{device}' (YOLO disease + YOLO FDI + SAM adapter).")
@@ -95,26 +103,35 @@ class OPGPipeline:
 
     # ---------- Stage 1+2: analyse an uploaded OPG ----------
     def analyze(self, img_bgr):
-        res = self.disease.predict(img_bgr, imgsz=self.imgsz, conf=self.conf, verbose=False)[0]
+        # One pass at a very low threshold: boxes >= self.conf are the findings shown
+        # (identical to predicting at self.conf, since NMS keeps the highest boxes);
+        # the low-score boxes are kept only to report every class's score per tooth.
+        res = self.disease.predict(img_bgr, imgsz=self.imgsz, conf=SCORE_FLOOR, verbose=False)[0]
+        cand = [([float(v) for v in b.xyxy[0].tolist()], int(b.cls), float(b.conf)) for b in res.boxes]
         # tooth (FDI) detections — predict on the array directly
         eres = self.enum.model.predict(img_bgr, imgsz=self.imgsz, conf=self.conf, verbose=False)[0]
         teeth = [([float(v) for v in b.xyxy[0].tolist()], str(eres.names[int(b.cls)]), float(b.conf))
                  for b in eres.boxes]
+        teeth = correct_side(teeth, img_bgr.shape[1])   # fix left/right quadrant (see fdi_assign.py)
 
         self.predictor.set_image(cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB))
         overlay = img_bgr.copy()
         dets = []
-        for i, b in enumerate(res.boxes):
-            cls = int(b.cls)
-            conf = float(b.conf)
-            box = [int(v) for v in b.xyxy[0].tolist()]
+        shown = [c for c in cand if c[2] >= self.conf]
+        for i, (fbox, cls, conf) in enumerate(shown):
+            box = [int(v) for v in fbox]
+            # detector score of each disease class at this tooth (max over boxes with IoU >= 0.5)
+            class_scores = {CLASS_NAMES[k]: round(max([c2 for b2, k2, c2 in cand
+                                                       if k2 == k and iou_xyxy(b2, fbox) >= 0.5] or [0.0]), 3)
+                            for k in CLASS_NAMES}
             with torch.no_grad():
                 masks, scores, _ = self.predictor.predict(box=np.array(box), multimask_output=False)
             mask = masks[0].astype(np.uint8)
             fdi = EnumFDI.assign(box, teeth)
             overlay[mask > 0] = COLORS.get(cls, (0, 255, 0))
             dets.append({"idx": i, "cls": cls, "disease": CLASS_NAMES[cls], "conf": round(conf, 3),
-                         "bbox": box, "fdi": fdi, "mask": mask, "sam_score": round(float(scores[0]), 3)})
+                         "bbox": box, "fdi": fdi, "mask": mask, "sam_score": round(float(scores[0]), 3),
+                         "class_scores": class_scores})
 
         # blended overview + labels
         ov = cv2.addWeighted(overlay, 0.45, img_bgr, 0.55, 0)
@@ -131,8 +148,15 @@ class OPGPipeline:
         # map every tooth box to a disease detection (if one sits inside it)
         from fdi_assign import containment
         tooth_regions = []
+        # A finding is shown on ONE tooth: the tooth whose FDI it was assigned (best
+        # containment). Matching every tooth box that contains it double-counted a
+        # finding whenever the enumeration detector put two labels on one tooth.
+        claimed = set()
         for tbox, fdi, tconf in teeth:
-            match = next((d for d in dets if containment(d["bbox"], tbox) >= 0.4), None)
+            match = next((d for d in dets if d["fdi"] == fdi and d["idx"] not in claimed
+                          and containment(d["bbox"], tbox) >= 0.4), None)
+            if match is not None:
+                claimed.add(match["idx"])
             tooth_regions.append({
                 "fdi": fdi, "box": [int(v) for v in tbox], "conf": round(tconf, 3),
                 "has_disease": match is not None,
@@ -144,7 +168,7 @@ class OPGPipeline:
         aid = uuid.uuid4().hex[:8]
         _CACHE[aid] = {"img": img_bgr, "dets": dets}
         findings = [{"idx": d["idx"], "disease": d["disease"], "fdi": d["fdi"],
-                     "conf": d["conf"], "bbox": d["bbox"]} for d in dets]
+                     "conf": d["conf"], "bbox": d["bbox"], "class_scores": d["class_scores"]} for d in dets]
         # whole-image renderings the UI toggles between (3-arm + raw + overview),
         # JPEG to keep the response small over the tunnel.
         views = {
@@ -191,42 +215,54 @@ class OPGPipeline:
         return {"view": _png_b64(view), "crop": _png_b64(crop), "overlay": _png_b64(rgba),
                 "box": d["bbox"],
                 "disease": d["disease"], "fdi": d["fdi"], "conf": d["conf"],
+                "class_scores": d.get("class_scores", {}),
                 "mask_area_px": int(mask.sum()), "sam_score": d["sam_score"]}
 
     # ---------- Stage 3: explain one finding (click-to-explain, optional) ----------
     def explain(self, aid, idx, arm="hybrid"):
+        """Same Stage-3 path as the thesis experiment (scripts/stage3/run_stage3.py):
+        crop rendering with 25% margin, 3-aspect retrieval (k=5, 1 out-of-class slot),
+        detector confidence in the prompt, Claude Sonnet 5.5 by default."""
         if aid not in _CACHE:
             return {"error": "analysis expired; re-upload"}
+        if arm not in ("bbox", "mask", "hybrid"):
+            return {"error": f"unknown arm '{arm}'"}
         entry = _CACHE[aid]
         d = next((x for x in entry["dets"] if x["idx"] == idx), None)
         if d is None:
             return {"error": "finding not found"}
 
         img, box, mask = entry["img"], np.array(d["bbox"]), d["mask"]
-        art = {"bbox": draw_bbox(img, box), "mask": draw_mask(img, mask),
-               "hybrid": draw_hybrid(img, box, mask)}[arm]
+        art = render_arms(img, box, mask, "crop", ARM_MARGIN)[arm]
 
-        # lazy RAG + GPT-4o (optional; needs OPENROUTER_API_KEY + KB embeddings)
-        if not os.environ.get("OPENROUTER_API_KEY"):
-            return {"artifact": _png_b64(art), "error": "set OPENROUTER_API_KEY for explanation"}
+        from llm_gpt import DEFAULT_MODEL, _load_dotenv
+        _load_dotenv()
+        model = os.environ.get("STAGE3_MODEL", DEFAULT_MODEL)
+        if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENROUTER_API_KEY")):
+            return {"artifact": _png_b64(art), "arm": arm,
+                    "error": "no API key: set ANTHROPIC_API_KEY (or OPENROUTER_API_KEY) in OPG-Live/.env"}
         try:
             if self._retr is None:
-                from retriever import Retriever
                 from llm_gpt import get_client
-                self._retr = Retriever(f"{self.drive}/data/kb")
+                from retriever import Retriever
+                self._retr = Retriever(self.kb_dir)
                 self._client = get_client()
-            from prompt_builder import build_prompt
-            from llm_gpt import explain as gpt_explain
             import tempfile
 
-            chunks = self._retr.search(
-                f"{d['disease']} on panoramic dental radiograph: appearance and management", k=4)
+            from llm_gpt import LAST_META
+            from llm_gpt import explain as llm_explain
+            from prompt_builder import build_prompt
+            from retriever import aspect_queries
+
+            chunks = self._retr.search(aspect_queries(d["disease"]), k=5,
+                                       disease=d["disease"], reserve_other=1)
             tmp = os.path.join(tempfile.gettempdir(), f"{aid}_{idx}_{arm}.png")
             cv2.imwrite(tmp, art)
-            prompt = build_prompt(arm, d["disease"], d["fdi"], chunks, f"{aid}_{idx}")
-            parsed, raw = gpt_explain(self._client, prompt, tmp)
-            return {"artifact": _png_b64(art), "arm": arm,
+            prompt = build_prompt(arm, d["disease"], d["fdi"], chunks, f"{aid}_{idx}",
+                                  render="crop", conf=d["conf"], tau=REVIEW_TAU)
+            parsed, raw = llm_explain(self._client, prompt, tmp, model=model, max_tokens=2000)
+            return {"artifact": _png_b64(art), "arm": arm, "model": LAST_META.get("served_model", model),
                     "findings_json": parsed, "raw": raw,
-                    "retrieved": [c["id"] for c in chunks]}
+                    "retrieved": [{"id": c["id"], "source": c.get("source")} for c in chunks]}
         except Exception as e:
-            return {"artifact": _png_b64(art), "error": f"explain failed: {e}"}
+            return {"artifact": _png_b64(art), "arm": arm, "error": f"explain failed: {e}"}

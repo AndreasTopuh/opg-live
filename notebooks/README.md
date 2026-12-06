@@ -1,41 +1,14 @@
-# Notebooks — per platform, per stage
+# Notebooks
 
-Notebook = orkestrator tipis; semua logika ada di `../scripts/{stage1,stage2,stage3}/`
-(dipanggil dengan parameter `--drive <root>`). Struktur notebook **mirror `scripts/`**:
-dibagi per platform (Colab vs SageMaker) lalu per stage.
+All training and setup notebooks in this repository target AWS SageMaker (`ml.g5.xlarge`, NVIDIA A10G 24 GB).
 
-```
-notebooks/
-├── colab/                     # run di Google Colab (drive.mount, /content)
-│   ├── 00_setup.ipynb         # setup (mount Drive, deps, SAM ViT-H, verify DENTEX)
-│   ├── 06_mvp_demo.ipynb      # demo end-to-end
-│   ├── stage1/                # 03_stage1_yolo (disease) · 05_stage1_enum (FDI)
-│   ├── stage2/                # 01_sam_adapter_train (SAM adapter)
-│   └── stage3/                # 02_make_artifacts (3-arm) · 04_explain_rag (GPT-4o+RAG)
-└── sagemaker/                 # run di AWS SageMaker (EBS ~/SageMaker/opg-data)
-    ├── 00_setup_sagemaker.ipynb   # setup + upload DENTEX + (Cell 9) Stage 2 train
-    ├── stage1/                # 03_stage1_yolo_sagemaker (A10G 24GB, batch 16)
-    ├── stage2/                # _TODO (pakai 00_setup_sagemaker Cell 9 / port colab)
-    └── stage3/                # _TODO (port dari colab/stage3)
-```
+## Contents
 
-## Colab vs SageMaker — bedanya cuma environment
+- `sagemaker/00_setup_sagemaker.ipynb`: EBS paths (`~/SageMaker/opg-data/`), dependency setup, SAM ViT-H download, DENTEX verification, and Stage 2 Medical SAM Adapter training (`--epochs 8 --bs 1 --accum 8 --lr 1e-4`).
+- `sagemaker/stage1/03_stage1_yolo_sagemaker.ipynb`: Stage 1 YOLOv8m disease detector training and validation.
+- `sagemaker/stage2/_TODO.md` and `sagemaker/stage3/_TODO.md`: Notes on Stage 2 and Stage 3 execution.
 
-| | Colab | SageMaker |
-|---|---|---|
-| Akses data | `drive.mount()` → Google Drive | EBS `~/SageMaker/opg-data/` |
-| `--drive` root | `/content/drive/MyDrive/opg-live` | `~/SageMaker/opg-data` |
-| GPU | T4 / L4 / A100 | A10G 24GB (g5.xlarge) atau T4 (g4dn.xlarge) |
-| Secret LLM | `google.colab.userdata` | file `~/SageMaker/.orkey` |
-| Backup | Google Drive | S3 (`aws s3 sync`) |
+## Notes
 
-## Cara port Colab → SageMaker (kalau bikin versi SageMaker baru)
-1. Buang `from google.colab import drive` + `drive.mount(...)`.
-2. `/content/drive/MyDrive/opg-live` → `os.path.expanduser('~/SageMaker/opg-data')`.
-3. `/content/...` scratch (mis. `/content/yolo`) → `~/SageMaker/...`.
-4. Secret: `userdata.get(...)` → baca file `~/SageMaker/.orkey`.
-5. **Script `../scripts/*.py` TIDAK berubah** — hanya nilai `--drive` yang beda.
-
-## Catatan
-Data DENTEX di-upload **sekali per platform**: Colab → Drive; SageMaker → `~/SageMaker/opg-data/data/dentex/`
-(lewat `sagemaker/00_setup_sagemaker.ipynb` Cell 4 / gdown).
+- Persistent files on SageMaker live under `~/SageMaker/opg-data/`. Python packages need to be reinstalled after each instance Stop/Start.
+- Final checkpoint weights used for the thesis are the SageMaker runs (Stage 2 adapter best epoch 4, Dice 0.9416; Stage 1 disease YOLOv8m).

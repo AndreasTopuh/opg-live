@@ -1,4 +1,4 @@
-# ===== Data besar & weights — JANGAN commit (ada di Google Drive) =====
+# Large data and model weights
 data/dentex/*
 !data/dentex/.gitkeep
 checkpoints/*
@@ -10,22 +10,29 @@ outputs/
 *.npz
 *.zip
 
-# ===== Secrets =====
+# Local-only scripts and archived notebooks
+scripts/
+notebooks/colab/
+
+# Secrets
 .env
 *.key
 
-# ===== Python =====
+# Python
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 .venv/
 venv/
 
-# ===== Node / frontend =====
+# Node / frontend
 node_modules/
 dist/
 .vite/
 
-# ===== OS =====
+# OS
 .DS_Store
 Thumbs.db
+
+# Derived KB index
+data/kb/kb_meta.json
