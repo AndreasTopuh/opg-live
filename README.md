@@ -32,6 +32,7 @@ The pipeline runs in three stages on DENTEX panoramic radiographs:
 | `data/` | Knowledge base chunks (`data/kb/chunks.jsonl`). DENTEX dataset files are excluded from Git. |
 | `frontend/` | Earlier React UI prototype |
 | `notebooks/sagemaker/` | AWS SageMaker notebooks for environment setup and training |
+| `scripts/` | Pipeline scripts for Stage 1–3, RAG evaluation, and thesis benchmarks |
 | `requirements.txt` | Python package dependencies |
 
 ## Environment & Weights

@@ -10,8 +10,8 @@ outputs/
 *.npz
 *.zip
 
-# Local-only scripts and archived notebooks
-scripts/
+# Local-only raw training log and archived notebooks
+scripts/stage1/HASIL TRAIN.md
 notebooks/colab/
 
 # Secrets
