@@ -236,3 +236,24 @@ def explanation_metrics(findings, kb, mask_id, target_fdi=None, hr_thr=0.35,
     ctc, detail = contamination(findings, target_fdi, disease)
     return {"HR": hr, "GS": grounding_score(findings, kb, mask_id, disease, hr_thr),
             "CTC": ctc, "n_findings": n, "n_uncited": n_unc, **detail}
+
+
+def final_metrics(parsed, kb, mask_id, prompt_fdi=None, disease=None, hr_thr=0.35):
+    """Metrics for the final experiment, whose replies carry an explicit verdict.
+
+    A response is a REFUSAL when the verdict is not "supported". HR, CIT and GS are
+    defined on explanations only (verdict "supported"), with the definitions of
+    version 3 unchanged. CTC is scored on every response, against the tooth number
+    that was in the prompt.
+    """
+    findings = parsed.get("findings", [])
+    explained = parsed.get("verdict") == "supported"
+    ctc, detail = contamination(findings, prompt_fdi, disease)
+    out = {"verdict": parsed.get("verdict"), "probability": parsed.get("probability"),
+           "refused": not explained, "n_findings": len(findings), "CTC": ctc, **detail,
+           "HR": None, "CIT": None, "GS": None, "n_claims": 0, "n_unsupported": 0}
+    if explained and findings:
+        hr, bad, n = hallucination_rate_v3(findings, kb, hr_thr)
+        out.update(HR=hr, n_claims=n, n_unsupported=bad, CIT=citation_validity(findings, kb),
+                   GS=grounding_score(findings, kb, mask_id, disease, hr_thr))
+    return out

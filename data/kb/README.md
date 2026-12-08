@@ -1,18 +1,14 @@
-# data/kb/ — RAG Knowledge Base (~30 chunk)
+# data/kb/ - knowledge base of Stage 3 (38 entries, 21 sources)
 
-Manually-curated knowledge base untuk grounding penjelasan GPT-4o (Cara 2: manual KB, BGE-M3, NumPy cosine — no FAISS).
+Hand-written entries, embedded with BGE-M3 and searched with NumPy cosine similarity (no FAISS).
 
-## Isi
-- `chunks.jsonl` — ~30 chunk teks dari guideline (1 chunk = 1 fakta klinis + sumber)
-- `kb_embeddings.npy` — BGE-M3 embeddings (GITIGNORED — generate via `embed_kb.py` di Colab)
-- `sources/` — PDF guideline asli (AAE 2013, ICCMS/ICDAS 2014, DENTEX class definitions)
+- `chunks.jsonl` - the 38 entries: `id`, `class`, `text`, `source` (label shown to the model), `source_loc`
+  (page, section or "abstract" where the statement was checked).
+- `kb_meta.json`, `kb_embeddings.npy` - written by `scripts/stage3/embed_kb.py` (git-ignored).
 
-## Alur
-1. `extract_chunks.py` (local) → draft chunks dari PDF
-2. **Manual review** (L2) → koreksi, pastikan tiap chunk punya `source` + akurat klinis
-3. `embed_kb.py` (Colab) → `kb_embeddings.npy`
+Every entry was checked against the cited source (8 December 2026). Used by the thesis
+experiment (`scripts/stage3/final_run.py`) and the demo.
 
-## Format chunk
-```json
-{"id": "caries_def_01", "text": "...", "source": "ICCMS 2014, p.12", "class": "caries"}
-```
+Rebuild the embeddings after any change:
+
+    python scripts/stage3/embed_kb.py --chunks data/kb/chunks.jsonl

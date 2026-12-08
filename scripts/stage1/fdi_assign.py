@@ -61,8 +61,8 @@ def correct_side(teeth, img_width):
         central incisors, else the image centre);
       * if two boxes end up with the same FDI number, keep the more confident one.
 
-    Used by the demo backend only. The thesis experiment did not use predicted FDI
-    numbers in its prompts (it used ground-truth FDI), so its results are unaffected.
+    Used by the demo backend. The final thesis experiment applies the same side rule to
+    the predicted number of each detection (stage3/final_run.py, side_corrected_fdi).
     """
     inc = [(b[0] + b[2]) / 2 for b, fdi, _ in teeth if len(fdi) == 2 and fdi[1] == "1"]
     mid = sorted(inc)[len(inc) // 2] if inc else img_width / 2

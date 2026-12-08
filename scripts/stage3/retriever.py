@@ -18,6 +18,24 @@ def aspect_queries(disease):
     ]
 
 
+TOOTH = {"1": "incisor", "2": "incisor", "3": "canine", "4": "premolar", "5": "premolar",
+         "6": "molar", "7": "molar", "8": "third molar"}
+
+
+def tooth_queries(disease, fdi):
+    """The three aspects of aspect_queries(), naming the tooth as well. Used by the final
+    experiment (final_run.py), so that an upper third molar is not answered with entries on
+    the mandibular canal. Without a tooth number it falls back to aspect_queries()."""
+    if not fdi:
+        return aspect_queries(disease)
+    where = f"{disease}, {'upper' if fdi[0] in '12' else 'lower'} {TOOTH[fdi[1]]}"
+    return [
+        f"{where}, on a panoramic dental radiograph: radiographic appearance",
+        f"{where}: clinical management and treatment",
+        f"{where}: differential diagnosis and normal structures that mimic it",
+    ]
+
+
 class Retriever:
     def __init__(self, kb_dir):
         self.emb = np.load(f"{kb_dir}/kb_embeddings.npy")          # N x d (already normalized)
@@ -32,7 +50,7 @@ class Retriever:
         q = self._model.encode([text], normalize_embeddings=True)
         return np.asarray(q, dtype=np.float32)[0]
 
-    def search(self, query, k=4, disease=None, reserve_other=1):
+    def search(self, query, k=4, disease=None, reserve_other=1, always=()):
         """Top-k chunks for `query` (a string, or a list of aspect queries).
 
         With a single fixed per-class query the June pilot retrieved the same 4
@@ -47,6 +65,9 @@ class Retriever:
           -- the general, mimic and scope entries. Without a reservation those
           never outrank same-class text, so the model is never offered anything
           it could contradict, and a hallucination metric has nothing to bite on.
+
+        * `always` lists ids that take a slot whatever their rank. The final
+          experiment uses it for the definition of the proposed condition.
 
         Retrieval stays deterministic and is done once per detection, so all
         three arms still receive an identical knowledge base.
@@ -71,6 +92,9 @@ class Retriever:
         same = [i for i in order if self.chunks[i].get("class") == disease]
         other = [i for i in order if self.chunks[i].get("class") != disease]
         n_other = min(reserve_other, k)
+        if always:
+            same = ([i for i in same if self.chunks[i]["id"] in always]
+                    + [i for i in same if self.chunks[i]["id"] not in always])
         picked = take(same, k - n_other) + take(other, n_other)
         picked.sort(key=lambda c: -c["score"])
         return picked[:k]

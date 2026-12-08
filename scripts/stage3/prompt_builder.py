@@ -127,3 +127,100 @@ Return ONLY valid JSON (no prose):
 {{"findings": [
   {{"location": "<FDI or 'indicated region'>", "field": "finding|recommendation|insufficient_evidence", "value": "<one concise clinical sentence>", "confidence": 0.0, "mask_id": "<id or null>", "evidence": ["<observed radiographic feature>"], "citations": ["<chunk_id>"]}}
 ]}}"""
+
+
+# ---------------------------------------------------------------------------
+# Final thesis experiment (December 2026): balanced prompt.
+#
+# Differences from build_prompt() above, which the demo backend still uses:
+#   * the image and the detector proposal are weighed as two separate sources,
+#     and accepting a wrong proposal is named as serious as rejecting a right one
+#     (build_prompt() only told the model that declining is "a correct answer");
+#   * an explicit three-way verdict plus a probability, instead of reading a
+#     refusal off the "insufficient_evidence" field;
+#   * no detector score, unless score_line=True (the ablation);
+#   * the tooth number is the one Stage 1 predicts, for every detection. The
+#     ground-truth number was missing for unmatched detections, so its absence
+#     told the model that a proposal was wrong.
+# The three arms differ in the IMAGE sentence only.
+# ---------------------------------------------------------------------------
+ARM_DESC_FINAL = {
+    "bbox": "a crop of a panoramic radiograph centred on the tooth under assessment. "
+            "The neighbouring teeth and bone are visible and nothing is marked.",
+    "mask": "a crop of a panoramic radiograph centred on the tooth under assessment. "
+            "Everything outside the outline of that tooth has been painted black, so only "
+            "what lies inside the outline is visible.",
+    "hybrid": "a crop of a panoramic radiograph centred on the tooth under assessment. "
+              "That tooth is tinted red inside its outline; the tint is an annotation, not a "
+              "radiographic feature. The neighbouring teeth and bone are visible.",
+}
+
+VERDICTS = ("supported", "not_supported", "cannot_assess")
+
+FINAL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "location": {"type": "string"},
+                    "field": {"type": "string", "enum": ["finding", "recommendation"]},
+                    "value": {"type": "string"},
+                    "confidence": {"type": "number"},
+                    "mask_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "evidence": {"type": "array", "items": {"type": "string"}},
+                    "citations": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["location", "field", "value", "confidence", "mask_id",
+                             "evidence", "citations"],
+                "additionalProperties": False,
+            },
+        },
+        "verdict": {"type": "string", "enum": list(VERDICTS)},
+        "probability": {"type": "number"},
+    },
+    "required": ["findings", "verdict", "probability"],
+    "additionalProperties": False,
+}
+
+
+def build_prompt_final(arm, disease, fdi, chunks, mask_id, score=None, tau=0.45):
+    """Prompt of the final experiment. `score` is the detector score and is given
+    only in the ablation; with score=None no detector score appears at all."""
+    kb = "\n".join(f"[{c['id']}] {c['text']} (Source: {c['source']})" for c in chunks)
+    ids = ", ".join(c["id"] for c in chunks)
+    tooth = f"tooth {fdi} (FDI notation)" if fdi else "the tooth under assessment"
+    score_line = ""
+    if score is not None:
+        side = "below" if score < tau else "at or above"
+        score_line = (f"\nDETECTOR SCORE: {score:.2f} on a 0-1 scale. The review threshold is "
+                      f"{tau:.2f}, so this proposal is {side} it.")
+    return f"""You are a dental radiology decision-support assistant. You are given one image from a panoramic radiograph (OPG) and one proposal from an automated detector. Decide whether the image supports the proposal, then write the finding for a dentist.
+
+IMAGE: {ARM_DESC_FINAL[arm]}
+
+PROPOSAL: {disease} on {tooth}.
+The proposal comes from an automated detector, which is right on some teeth and wrong on others.{score_line}
+
+KNOWLEDGE BASE (cite by id):
+{kb}
+
+HOW TO DECIDE
+Weigh the image and the proposal as two separate sources. Note first what you can see, then ask whether those features fit a tooth with the proposed condition better than a tooth without it.
+- "supported": they fit the proposed condition better. The features do not have to be textbook-clear.
+- "not_supported": they fit a tooth without the proposed condition better, or they fit a different condition.
+- "cannot_assess": the anatomy needed to judge this condition is not visible in the image. Ordinary uncertainty is not a reason to choose this; pick the more likely of the other two.
+Accepting a wrong proposal and rejecting a correct one are equally serious errors.
+"probability" is your estimate, from 0 to 1, that the tooth has the proposed condition.
+
+HOW TO WRITE
+1. Give 1 to 5 findings, one observation each, in one concise clinical sentence ("value"). Describe only what the image shows.
+2. "field" is "finding" for an observation and "recommendation" for a next step.
+3. "evidence" names the radiographic features observed, for example "radiolucency below the contact point" or "loss of apical lamina dura". Leave it empty for a recommendation.
+4. "citations" lists knowledge-base ids. Cite an id only where that entry supports the specific claim; leave the list empty if none does. Available ids: {ids}.
+5. "mask_id" is "{mask_id}" for a finding about the tooth under assessment and null for anything else.
+6. "confidence" is how sure you are of that finding, from 0 to 1.
+7. Name teeth in FDI two-digit notation (quadrant, then position). These numbers are not measurements.
+8. If the verdict is "supported", explain the condition. If it is not, say what the image shows instead, or what cannot be seen."""
