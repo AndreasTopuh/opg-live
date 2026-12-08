@@ -205,7 +205,7 @@ footer p{margin:0}
         <article class="step">
           <div class="n">3</div>
           <h3>Write a note with sources</h3>
-          <p>A vision-language model describes what it sees, with guideline text as reference. When the image does not support the finding, it says so.</p>
+          <p>A vision-language model describes what it sees, with guideline text as reference. It can decline a finding, but it does not catch every wrong one.</p>
           <span class="tag">Claude Sonnet 5.5 · AAE 2013 · ICCMS 2014</span>
         </article>
       </div>
@@ -219,7 +219,7 @@ footer p{margin:0}
           <div class="bar"><i></i><i></i><i></i><span>Tooth report · tooth 26</span></div>
           <img src="/static/assets/preview-report.jpg" width="1680" height="1050" loading="lazy" alt="A selected finding: the viewer zoomed to tooth 26 and the tooth report showing low certainty and the model's note.">
         </div>
-        <figcaption>Tooth 26, possible caries, low certainty. The model did not confirm it from the image.</figcaption>
+        <figcaption>Tooth 26, possible caries, low certainty. The model agreed, but the dataset has no disease label on this tooth. This is why a clinician checks every finding.</figcaption>
       </figure>
       <div>
         <p class="kicker">The tooth report</p>
@@ -258,7 +258,7 @@ footer p{margin:0}
         <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>Not a medical device</b>It does not make a diagnosis. Confirm every finding clinically.</span></div>
         <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>One dataset, four conditions</b>Trained and tested on DENTEX panoramic radiographs only. Other machines and conditions were not tested.</span></div>
         <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>"No finding" is not "healthy"</b>The detector misses some disease, more often early caries. Review the whole radiograph.</span></div>
-        <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>The note can be wrong</b>The written note is produced by AI. It can misdescribe the image or decline to answer.</span></div>
+        <div class="limit"><svg class="i"><use href="#i-alert"/></svg><span><b>The note can be wrong</b>The written note is produced by AI. It can misdescribe the image, agree with a wrong finding or decline to answer.</span></div>
       </div>
     </div>
   </section>

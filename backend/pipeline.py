@@ -27,7 +27,6 @@ from make_overview import COLORS                             # stage3 (per-class
 
 CLASS_NAMES = {0: "Impacted", 1: "Caries", 2: "Periapical Lesion", 3: "Deep Caries"}
 ARM_MARGIN = 0.25   # crop margin, as make_artifacts.py --margin (thesis experiment)
-REVIEW_TAU = 0.45   # detector-confidence review threshold, as run_stage3.py --tau
 SCORE_FLOOR = 0.01  # low threshold used only to read every class's score at a tooth
 
 # in-memory cache of analyses: id -> {"img": bgr, "dets": [...]}
@@ -222,7 +221,8 @@ class OPGPipeline:
     def explain(self, aid, idx, arm="hybrid"):
         """Demo version of Stage 3. Crop window (25% margin) and knowledge base as in the thesis
         experiment (scripts/stage3/final_run.py); simpler retrieval (k=5, 1 out-of-class slot),
-        its own prompt with the detector confidence, Claude Sonnet 5.5 by default."""
+        its own prompt, Claude Sonnet 5.5 by default. The detector score is kept out of the prompt
+        since 8 Dec 2026: in the experiment the model followed it (thesis, Section 5.4.5)."""
         if aid not in _CACHE:
             return {"error": "analysis expired; re-upload"}
         if arm not in ("bbox", "mask", "hybrid"):
@@ -259,7 +259,9 @@ class OPGPipeline:
             tmp = os.path.join(tempfile.gettempdir(), f"{aid}_{idx}_{arm}.png")
             cv2.imwrite(tmp, art)
             prompt = build_prompt(arm, d["disease"], d["fdi"], chunks, f"{aid}_{idx}",
-                                  render="crop", conf=d["conf"], tau=REVIEW_TAU)
+                                  render="crop", conf=None)
+            # this rule of build_prompt() refers to the score line that is left out
+            prompt = prompt.replace(", and lower it further when the detector confidence above is weak", "")
             parsed, raw = llm_explain(self._client, prompt, tmp, model=model, max_tokens=2000)
             return {"artifact": _png_b64(art), "arm": arm, "model": LAST_META.get("served_model", model),
                     "findings_json": parsed, "raw": raw,
