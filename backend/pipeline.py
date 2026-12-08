@@ -1,8 +1,8 @@
 """
 OPG-Live MVP pipeline: load the trained checkpoints and run an uploaded OPG
 through Stage 1 (YOLO disease + YOLO FDI) -> Stage 2 (SAM+adapter mask) ->
-Stage 3 (optional Claude Sonnet 5.5 explanation per click, same prompt,
-retrieval and crop rendering as the thesis experiment).
+Stage 3 (optional Claude Sonnet 5.5 explanation per click, with the crop window
+and knowledge base of the thesis experiment, but its own prompt).
 
 Designed to run on Colab (GPU + Drive checkpoints). Analysis results are cached
 in-memory by id so the click-to-explain endpoint reuses the computed masks.
@@ -220,9 +220,9 @@ class OPGPipeline:
 
     # ---------- Stage 3: explain one finding (click-to-explain, optional) ----------
     def explain(self, aid, idx, arm="hybrid"):
-        """Same Stage-3 path as the thesis experiment (scripts/stage3/run_stage3.py):
-        crop rendering with 25% margin, 3-aspect retrieval (k=5, 1 out-of-class slot),
-        detector confidence in the prompt, Claude Sonnet 5.5 by default."""
+        """Demo version of Stage 3. Crop window (25% margin) and knowledge base as in the thesis
+        experiment (scripts/stage3/final_run.py); simpler retrieval (k=5, 1 out-of-class slot),
+        its own prompt with the detector confidence, Claude Sonnet 5.5 by default."""
         if aid not in _CACHE:
             return {"error": "analysis expired; re-upload"}
         if arm not in ("bbox", "mask", "hybrid"):

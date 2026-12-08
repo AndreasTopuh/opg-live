@@ -5,7 +5,7 @@ Endpoints:
   GET  /              -> main page (static/landing.html)
   GET  /scan, /detect -> review screen (static/index.html)
   POST /api/analyze   -> upload OPG image -> overview PNG + findings (bbox/FDI/disease)
-  POST /api/explain   -> {id, idx, arm} -> GPT-4o L-F-V explanation (click-to-explain)
+  POST /api/explain   -> {id, idx, arm} -> written explanation by Claude (click-to-explain)
   GET  /api/health    -> status
 
 Run (Colab): uvicorn main:app --host 0.0.0.0 --port 8000

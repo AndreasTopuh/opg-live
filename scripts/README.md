@@ -29,7 +29,9 @@ Scripts that import across stages add `stage1/2/3` to `sys.path` themselves.
 | `retriever.py` | NumPy cosine search; `aspect_queries()` = the 3 queries shared by experiment and demo |
 | `prompt_builder.py` | 3-arm prompt + L-F-V schema; flags for the ablation (`referent_wording`) |
 | `llm_gpt.py` | model client: Anthropic API directly when `ANTHROPIC_API_KEY` is set, else OpenRouter; `DEFAULT_MODEL` = Claude Sonnet 5.5; stores provenance per call |
-| `run_stage3.py` | detections × 3 arms → retrieve → model → metrics → JSONL; `--resume`, `--max_tokens`, ablation flags `--no_conf_line --referent_wording tooth` |
+| `final_run.py` | **final thesis experiment** (Dec 2026): renders the arms (black mask, 1024 px), sends 135 × 3 requests to Claude Opus 5.5 through the Message Batches API, scores them; `--condition score` is the ablation |
+| `analyze_final.py` | **analysis of the final experiment**, as fixed in the run's `PLAN.md`; every Stage-3 number in the thesis comes from its `summary.json` |
+| `run_stage3.py` | development runs only: detections × 3 arms → retrieve → model → metrics → JSONL; `--resume`, `--max_tokens`, ablation flags `--no_conf_line --referent_wording tooth` |
 | `metrics.py` | HR / GS / CTC (v1 June pilot, v2, **v3 used in the thesis**: refusal-aware HR, citation validity) |
 | `recompute_metrics.py` | re-score saved responses with any metric version / threshold — no API calls |
 | `analyze_run.py` | per-arm bootstrap CIs, Friedman + Wilcoxon (Bonferroni), selective prediction, cross-arm similarity, per class |
@@ -38,15 +40,15 @@ Scripts that import across stages add `stage1/2/3` to `sys.path` themselves.
 ## thesis/ — measurements for the report
 | Script | What |
 |---|---|
-| `measure_latency.py` | per-stage latency on one GPU (thesis Table 5.10) |
-| `make_qualitative.py` | random example masks per class: GT / zero-shot / adapter (Figure 5.2) |
-| `eval_end_to_end.py` | segmentation prompted by YOLO boxes vs GT boxes (Table 5.3) |
+| `measure_latency.py` | per-stage latency on one GPU (thesis Table 5.11) |
+| `testset/` | Stages 1 and 2 on the official DENTEX test set (250 radiographs), see its README |
+| `make_qualitative.py` | random example masks per class: GT / zero-shot / adapter (Figure 5.3) |
+| `eval_end_to_end.py` | segmentation prompted by YOLO boxes vs GT boxes (Table 5.4) |
 
 ## Typical order
 ```
 stage1: dentex_to_yolo → train YOLO (notebook) → dentex_to_yolo_enum → train enum YOLO
 stage2: train_adapter --val_images <stage1 val> → eval_segmentation (adapter and zero-shot)
-stage3: make_artifacts → fix_manifest_gt → embed_kb → run_stage3 → recompute_metrics --version 3
-        → analyze_run → analyze_supplement
+stage3: make_artifacts → fix_manifest_gt → embed_kb → final_run prepare → final_run submit/collect → analyze_final
 thesis: measure_latency · make_qualitative · eval_end_to_end
 ```
