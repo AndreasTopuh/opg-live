@@ -30,11 +30,13 @@ Scripts that import across stages add `stage1/2/3` to `sys.path` themselves.
 | `prompt_builder.py` | 3-arm prompt + L-F-V schema; flags for the ablation (`referent_wording`) |
 | `llm_gpt.py` | model client: Anthropic API directly when `ANTHROPIC_API_KEY` is set, else OpenRouter; `DEFAULT_MODEL` = Claude Sonnet 5.5; stores provenance per call |
 | `final_run.py` | **final thesis experiment** (Dec 2026): renders the arms (black mask, 1024 px), sends 135 × 3 requests to Claude Opus 5.5 through the Message Batches API, scores them; `--condition score` is the ablation |
-| `analyze_final.py` | **analysis of the final experiment**, as fixed in the run's `PLAN.md`; every Stage-3 number in the thesis comes from its `summary.json` |
+| `analyze_final.py` | **analysis of the final experiment**, fixed in the run's `PLAN.md` before the run and unchanged since; its `summary.json` holds the planned Stage-3 results of the thesis, except text similarity (next row) |
+| `similarity_corrected.py` | **text similarity reported in the thesis**; written after the run, because `analyze_final.py` uses the `difflib` default (`autojunk=True`), which skips common characters in long texts and gives values that are too low (0.105 instead of 0.424); also compares two replies to the same image |
+| `explore_final.py` | checks added after the plan, reported as such in the thesis |
 | `run_stage3.py` | development runs only: detections × 3 arms → retrieve → model → metrics → JSONL; `--resume`, `--max_tokens`, ablation flags `--no_conf_line --referent_wording tooth` |
 | `metrics.py` | HR / GS / CTC (v1 June pilot, v2, **v3 used in the thesis**: refusal-aware HR, citation validity) |
 | `recompute_metrics.py` | re-score saved responses with any metric version / threshold — no API calls |
-| `analyze_run.py` | per-arm bootstrap CIs, Friedman + Wilcoxon (Bonferroni), selective prediction, cross-arm similarity, per class |
+| `analyze_run.py` | development runs only: per-arm bootstrap CIs, Friedman + Wilcoxon (Bonferroni), selective prediction, cross-arm similarity (also with the `difflib` default), per class |
 | `analyze_supplement.py` | HR threshold sensitivity, claims-only CTC, refusal by class × arm × correctness |
 
 ## thesis/ — measurements for the report
@@ -49,6 +51,6 @@ Scripts that import across stages add `stage1/2/3` to `sys.path` themselves.
 ```
 stage1: dentex_to_yolo → train YOLO (notebook) → dentex_to_yolo_enum → train enum YOLO
 stage2: train_adapter --val_images <stage1 val> → eval_segmentation (adapter and zero-shot)
-stage3: make_artifacts → fix_manifest_gt → embed_kb → final_run prepare → final_run submit/collect → analyze_final
+stage3: make_artifacts → fix_manifest_gt → embed_kb → final_run prepare → final_run submit/collect → analyze_final → similarity_corrected → explore_final
 thesis: measure_latency · make_qualitative · eval_end_to_end
 ```
